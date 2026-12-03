@@ -1,0 +1,22 @@
+// Sabir Bridge: every build is signed with the SAME key (sabir-signing.jks), so a new APK installs over the old one
+// and keeps its data (the saved wireless-debugging pairing key). Keep this repository private.
+def sabirKs = rootProject.file('sabir-signing.jks')
+def ksFile = rootProject.file('signing.properties')
+def props = new Properties()
+if (sabirKs.canRead()) {
+    android.signingConfigs.sign.storeFile sabirKs
+    android.signingConfigs.sign.storePassword 'sabir-bridge'
+    android.signingConfigs.sign.keyAlias 'sabir'
+    android.signingConfigs.sign.keyPassword 'sabir-bridge'
+} else if (ksFile.canRead()) {
+    props.load(new FileInputStream(ksFile))
+    android.signingConfigs.sign.storeFile file(props['KEYSTORE_FILE'])
+    android.signingConfigs.sign.storePassword props['KEYSTORE_PASSWORD']
+    android.signingConfigs.sign.keyAlias props['KEYSTORE_ALIAS']
+    android.signingConfigs.sign.keyPassword props['KEYSTORE_ALIAS_PASSWORD']
+} else {
+    android.signingConfigs.sign.storeFile = android.signingConfigs.debug.storeFile
+    android.signingConfigs.sign.storePassword = android.signingConfigs.debug.storePassword
+    android.signingConfigs.sign.keyAlias = android.signingConfigs.debug.keyAlias
+    android.signingConfigs.sign.keyPassword = android.signingConfigs.debug.keyPassword
+}
