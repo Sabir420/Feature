@@ -23,7 +23,12 @@ jobs:
           echo 'android.sdk.channel=3' >> gradle.properties
           echo 'org.gradle.parallel=true' >> gradle.properties
           chmod +x gradlew
-          ./gradlew :manager:assembleDebug --stacktrace
+          for i in 1 2 3; do
+            ./gradlew :manager:assembleDebug --stacktrace -Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000 -Dorg.gradle.internal.repository.max.retries=5 && exit 0
+            echo "Attempt $i failed, retrying in 20s..."
+            sleep 20
+          done
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
