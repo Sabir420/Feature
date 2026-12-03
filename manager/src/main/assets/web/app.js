@@ -1,7 +1,7 @@
 (() => {
 const A = window.Android;
 const $ = (s, e = document) => e.querySelector(s);
-if (!A) { document.body.innerHTML = '<p style="padding:24px">Open inside Sabir Shizuku.</p>'; return; }
+if (!A) { document.body.innerHTML = '<p style="padding:24px">Open inside Sabir Bridge.</p>'; return; }
 const J = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const I = {
@@ -10,11 +10,10 @@ const I = {
   apps:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   bridge:'<path d="M3 17h18M7 8v9M17 8v9M3 17Q5 10 7 8Q12 15 17 8Q19 10 21 17"/>',
-  orig:'<path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
-  shell:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M13 15h4"/>'
+  orig:'<path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'
 };
 const svg = (n, c = '') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
-const tabs = [['home', 'Home'], ['setup', 'Setup'], ['apps', 'Apps'], ['orig', 'Original'], ['shell', 'Terminal'], ['more', 'More']];
+const tabs = [['home', 'Home'], ['setup', 'Setup'], ['apps', 'Apps'], ['orig', 'Original'], ['more', 'More']];
 let cur = 'home', st = {}, poll = null, searching = false;
 const LITE = !!A.lite();
 document.body.classList.toggle('lite', LITE);
@@ -30,7 +29,7 @@ function render() {
   clearInterval(poll);
   $('#nav').innerHTML = tabs.map(([k, l]) => `<button data-t="${k}" class="${cur === k ? 'on' : ''}">${svg(k)}<span>${l}</span></button>`).join('');
   const m = v(); m.scrollTop = 0; m.classList.remove('in'); void m.offsetWidth; m.classList.add('in');
-  ({home, setup, apps, orig, shell, more})[cur]();
+  ({home, setup, apps, orig, more})[cur]();
   tick(); poll = setInterval(tick, POLL);
 }
 $('#nav').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.t); };
@@ -39,7 +38,7 @@ function tick() {
   if (document.hidden) return;
   const s = J(A.status()); if (!s) return; st = s;
   const p = $('#pill'); p.textContent = s.running ? 'RUNNING' : 'OFF'; p.className = 'pill ' + (s.running ? 'on' : 'off');
-  ({home: updHome, setup: updSetup, apps: () => {}, orig: updOrig, shell: () => {}, more: () => {}})[cur]();
+  ({home: updHome, setup: updSetup, apps: () => {}, orig: updOrig, more: () => {}})[cur]();
   if (tick.prev === false && s.running) { const o = J(A.orig()); if (o && o.auto && o.installed) setTimeout(() => A.origStart(), 1500); }
   tick.prev = !!s.running;
 }
@@ -52,7 +51,7 @@ function home() {
   <div class="grid"><div class="card stat"><b id="s_v">-</b><small>Version</small></div><div class="card stat"><b id="s_u">-</b><small>Runs as</small></div><div class="card stat"><b id="s_a">-</b><small>Android API</small></div></div>
   <div class="card"><h3>DEBUGGING SWITCHES</h3>
     <div class="row"><div class="meta"><b>USB debugging</b><small>adb over cable</small></div><label class="sw"><input type="checkbox" id="w_usb"><i></i></label></div>
-    <div class="row"><div class="meta"><b>Wireless debugging</b><small>needed to start Shizuku</small></div><label class="sw"><input type="checkbox" id="w_wifi"><i></i></label></div>
+    <div class="row"><div class="meta"><b>Wireless debugging</b><small>needed to start the bridge</small></div><label class="sw"><input type="checkbox" id="w_wifi"><i></i></label></div>
     <div id="secbox"></div></div>
   <div class="card" id="notebox" style="display:none"><p class="mut small" id="note"></p></div>
   <div class="card"><div class="row"><div class="meta"><b>Support</b><small>@sabir_owner on Telegram</small></div><button class="pill ok" id="hm">Message</button></div></div>`;
@@ -66,16 +65,16 @@ function home() {
 function updHome() {
   const r = $('#ring'); if (!r) return;
   r.className = 'ring' + (st.running ? ' on' : '');
-  set('ht', st.running ? 'Shizuku is running' : 'Shizuku is stopped');
+  set('ht', st.running ? 'Bridge is running' : 'Bridge is stopped');
   set('hs', st.running ? 'Apps you allow can now use privileged access' : 'Complete the Setup tab once, then press Start');
-  const b = $('#pb'); b.textContent = st.running ? 'Stop Shizuku' : 'Start Shizuku'; b.className = 'btn' + (st.running ? ' red' : '');
+  const b = $('#pb'); b.textContent = st.running ? 'Stop bridge' : 'Start bridge'; b.className = 'btn' + (st.running ? ' red' : '');
   set('s_v', st.running ? (st.version || '-') : '-'); set('s_u', st.running ? (st.uid === 0 ? 'root' : st.uid === 2000 ? 'shell' : st.uid) : '-'); set('s_a', st.sdk || '-');
   const u = $('#w_usb'), w = $('#w_wifi');
   if (document.activeElement !== u) u.checked = !!st.usb; if (document.activeElement !== w) w.checked = !!st.wifi;
   u.disabled = w.disabled = !st.secure;
   $('#secbox').innerHTML = st.secure ? '<span class="tag ok">Auto switch enabled</span>'
-    : `<p class="mut small">To turn these on from inside the app, start Shizuku once, then enable the auto switch.</p><button class="btn ghost" id="gs">Enable auto switch (needs Shizuku running)</button>`;
-  const g = $('#gs'); if (g) g.onclick = () => { const x = A.grantSecure(); toast(x === 'START_FIRST' ? 'Start Shizuku first' : 'Enabling...'); };
+    : `<p class="mut small">To turn these on from inside the app, start the bridge once, then enable the auto switch.</p><button class="btn ghost" id="gs">Enable auto switch (needs running bridge)</button>`;
+  const g = $('#gs'); if (g) g.onclick = () => { const x = A.grantSecure(); toast(x === 'START_FIRST' ? 'Start the bridge first' : 'Enabling...'); };
   const nb = $('#notebox'); nb.style.display = st.note ? '' : 'none'; set('note', st.note || '');
 }
 
@@ -86,7 +85,7 @@ function setup() {
   ${stepCard(1, 'b1', 'Developer options', `<p class="mut small">Settings > About phone > tap <b>Build number</b> 7 times.</p><button class="btn ghost" id="ab">Open About phone</button><button class="btn ghost" id="dv">Open Developer options</button><div id="vt"></div>`)}
   ${stepCard(2, 'b2', 'Wireless debugging', `<p class="mut small" id="t2"></p><button class="btn" id="w2">Turn on</button><button class="btn ghost" id="ow">Open Wireless debugging screen</button>`)}
   ${stepCard(3, 'b3', 'Pair this phone', `<p class="mut small">1. Tap <b>Pair now</b>.<br>2. In Wireless debugging tap <b>Pair device with pairing code</b>.<br>3. Pull down the notification, tap <b>Enter pairing code</b> and type the 6 digit code.</p><button class="btn" id="pn">Pair now</button><p class="small" id="pres"></p>`)}
-  ${stepCard(4, 'b4', 'Start Shizuku', `<p class="mut small" id="t4"></p><button class="btn" id="st">Start Shizuku</button>`)}`;
+  ${stepCard(4, 'b4', 'Start the bridge', `<p class="mut small" id="t4"></p><button class="btn" id="st">Start bridge</button>`)}`;
   $('#ab').onclick = () => A.openAbout(); $('#dv').onclick = () => A.openDev(); $('#ow').onclick = () => A.openWireless();
   $('#w2').onclick = () => { const r = A.setDebugging(true, true); if (r === 'OK') toast('Wireless debugging on'); else { toast('Opening settings...'); A.openWireless(); } };
   $('#pn').onclick = () => { A.pairNotify(); toast('Now open Pair device with pairing code, then use the notification'); setTimeout(() => A.openWireless(), 600); };
@@ -100,18 +99,18 @@ function updSetup() {
   set('t2', st.secure ? 'Auto switch is enabled: one tap turns it on.' : 'Turn it on in the system screen (the auto switch unlocks after the first start).');
   $('#w2').style.display = st.secure ? '' : 'none';
   const res = $('#pres'); res.textContent = (st.paired || st.running) ? 'Already paired. You can skip this step.' : ''; res.style.color = 'var(--ok)';
-  set('t4', st.running ? 'Shizuku is running.' : 'Wireless debugging must be ON. The app finds the port by itself.');
+  set('t4', st.running ? 'The bridge is running.' : 'Wireless debugging must be ON. The app finds the port by itself.');
   $('#st').style.display = st.running ? 'none' : '';
 }
 
 // ---------- APPS ----------
 function apps() {
-  v().innerHTML = '<div class="card"><h3>ALLOWED APPS</h3><p class="mut small">Switch ON = trusted. A trusted app can run commands through Sabir Bridge, and if it uses the Shizuku API it gets access by itself when Shizuku starts, with no permission dialog.</p><input class="fld" id="aq" placeholder="Search apps" autocapitalize="off" autocorrect="off" spellcheck="false"><div id="al"><div class="spin"></div></div></div>';
+  v().innerHTML = '<div class="card"><h3>ALLOWED APPS</h3><p class="mut small">Switch ON = allowed. An allowed app can run commands through Sabir Bridge, and if it uses the Shizuku API it gets access by itself when the bridge starts, with no permission box. Apps signed with the same key as Sabir Bridge, and the pinned owner apps, are always allowed.</p><input class="fld" id="aq" placeholder="Search apps" autocapitalize="off" autocorrect="off" spellcheck="false"><div id="al"><div class="spin"></div></div></div>';
   let all = [];
   const draw = () => {
     const q = ($('#aq').value || '').trim().toLowerCase();
     const l = all.filter(a => !q || a.name.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q));
-    $('#al').innerHTML = l.length ? l.map(a => `<div class="row"><img alt="" loading="lazy" src="https://icon.fw/${encodeURIComponent(a.pkg)}"><div class="meta"><b>${esc(a.name)}</b><small>${esc(a.pkg)}${a.api ? ' · Shizuku API' : ''}</small></div><label class="sw"><input type="checkbox" data-p="${esc(a.pkg)}" data-u="${a.uid}" ${a.allowed ? 'checked' : ''}><i></i></label></div>`).join('')
+    $('#al').innerHTML = l.length ? l.map(a => `<div class="row"><img alt="" loading="lazy" src="https://icon.fw/${encodeURIComponent(a.pkg)}"><div class="meta"><b>${esc(a.name)}</b><small>${esc(a.pkg)}${a.locked ? ' · fixed key, always allowed' : a.api ? ' · Shizuku API' : ''}</small></div><label class="sw"><input type="checkbox" data-p="${esc(a.pkg)}" data-u="${a.uid}" ${a.allowed ? 'checked' : ''}${a.locked ? ' disabled' : ''}><i></i></label></div>`).join('')
       : '<p class="mut">No apps found.</p>';
   };
   setTimeout(() => { all = J(A.apps()) || []; draw(); }, 40);
@@ -129,14 +128,14 @@ function apps() {
 
 // ---------- ORIGINAL SHIZUKU ----------
 function orig() {
-  v().innerHTML = `<div class="card"><h3>ORIGINAL SHIZUKU</h3><p class="mut small">Run the original Shizuku app next to Sabir Shizuku so apps like MT Manager keep working. Sabir Shizuku starts it for you: no second pairing, no computer. Allow apps inside the original Shizuku app.</p><div id="ostat"></div></div>
+  v().innerHTML = `<div class="card"><h3>ORIGINAL SHIZUKU</h3><p class="mut small">Run the original Shizuku app next to Sabir Bridge so apps like MT Manager keep working. Sabir Bridge starts it for you: no second pairing, no computer. Allow apps inside the original Shizuku app.</p><div id="ostat"></div></div>
   <button class="btn" id="os">Start original Shizuku</button><button class="btn red" id="ox" style="display:none">Stop original Shizuku</button>
   <button class="btn ghost" id="oo">Open original Shizuku app</button>
-  <div class="card"><div class="row"><div class="meta"><b>Auto start</b><small>Start original Shizuku whenever Sabir Shizuku starts</small></div><label class="sw"><input type="checkbox" id="oa"><i></i></label></div></div>
+  <div class="card"><div class="row"><div class="meta"><b>Auto start</b><small>Start original Shizuku whenever Sabir Bridge starts</small></div><label class="sw"><input type="checkbox" id="oa"><i></i></label></div></div>
   <div class="card"><h3>LAST OUTPUT</h3><pre id="oout" class="mut small" style="white-space:pre-wrap;margin:0;font-family:monospace">-</pre></div>
-  <div class="card"><h3>HOW TO USE</h3><p class="mut small">1. Install the original Shizuku and open it once.<br>2. Start Sabir Shizuku on the Home tab.<br>3. Press Start original Shizuku here.<br>4. In the original Shizuku app allow MT Manager and other apps.</p></div>`;
-  $('#os').onclick = () => { const r = A.origStart(); toast(r === 'BLOCKED' ? 'This copy was modified. Get the original from @sabir_owner' : r === 'START_BRIDGE' ? 'Start Sabir Shizuku first' : r === 'RESTART_BRIDGE' ? 'Stop and start Sabir Shizuku once (new update)' : 'Starting...'); };
-  $('#ox').onclick = () => { const r = A.origStop(); toast(r === 'OK' ? 'Stopped' : r === 'START_BRIDGE' ? 'Start Sabir Shizuku first' : r === 'RESTART_BRIDGE' ? 'Stop and start Sabir Shizuku once (new update)' : r); };
+  <div class="card"><h3>HOW TO USE</h3><p class="mut small">1. Install the original Shizuku and open it once.<br>2. Start Sabir Bridge on the Home tab.<br>3. Press Start original Shizuku here.<br>4. In the original Shizuku app allow MT Manager and other apps.</p></div>`;
+  $('#os').onclick = () => { const r = A.origStart(); toast(r === 'BLOCKED' ? 'This copy was modified. Get the original from @sabir_owner' : r === 'START_BRIDGE' ? 'Start Sabir Bridge first' : r === 'RESTART_BRIDGE' ? 'Stop and start Sabir Bridge once (new update)' : 'Starting...'); };
+  $('#ox').onclick = () => { const r = A.origStop(); toast(r === 'OK' ? 'Stopped' : r === 'START_BRIDGE' ? 'Start Sabir Bridge first' : r === 'RESTART_BRIDGE' ? 'Stop and start Sabir Bridge once (new update)' : r); };
   $('#oo').onclick = () => A.origOpen();
   $('#oa').onchange = e => { A.setAuto(e.target.checked); toast('Saved'); };
 }
@@ -144,28 +143,12 @@ function updOrig() {
   const o = J(A.orig()); if (!o || !$('#ostat')) return;
   const tag = (ok, t) => `<span class="tag ${ok ? 'ok' : 'bad'}">${t}</span>`;
   $('#ostat').innerHTML = tag(o.installed, o.installed ? 'Installed v' + esc(o.version || '') : 'Not installed')
-    + tag(o.bridge, o.bridge ? 'Sabir Shizuku running' : 'Sabir Shizuku stopped')
+    + tag(o.bridge, o.bridge ? 'Sabir Bridge running' : 'Sabir Bridge stopped')
     + tag(o.running, o.running ? 'Original Shizuku running' : 'Original Shizuku stopped')
-    + (o.bridge && !o.bridgeNamed ? '<span class="tag warn">Stop and start Sabir Shizuku once</span>' : '');
+    + (o.bridge && !o.bridgeNamed ? '<span class="tag warn">Stop and start Sabir Bridge once</span>' : '');
   $('#os').style.display = o.running ? 'none' : ''; $('#ox').style.display = o.running ? '' : 'none';
   const oa = $('#oa'); if (document.activeElement !== oa) oa.checked = !!o.auto;
   set('oout', o.out || '-');
-}
-
-// ---------- TERMINAL ----------
-function shell() {
-  v().innerHTML = `<div class="card"><h3>RUN COMMAND</h3><p class="mut small">Runs as shell user through Sabir Shizuku. Needs Shizuku to be running.</p>
-  <input class="fld" id="shcmd" placeholder="e.g. pm list packages -3" autocapitalize="off" autocorrect="off" spellcheck="false">
-  <button class="btn" id="shrun">Run</button>
-  <pre id="shout" class="mut small" style="white-space:pre-wrap;word-break:break-all;margin-top:4px;font-family:monospace;max-height:42vh;overflow:auto">Output will appear here.</pre></div>`;
-  $('#shcmd').onkeydown = e => { if (e.key === 'Enter') $('#shrun').click(); };
-  $('#shrun').onclick = () => {
-    if (!st.running) { toast('Start Shizuku first'); return; }
-    const cmd = $('#shcmd').value.trim();
-    if (!cmd) return;
-    $('#shout').textContent = 'Running...';
-    setTimeout(() => { $('#shout').textContent = A.runShell(cmd) || '(no output)'; }, 20);
-  };
 }
 
 // ---------- MORE ----------
@@ -173,13 +156,15 @@ function more() {
   v().innerHTML = `<div class="card"><h3>CONTACT</h3><button class="btn" id="to">Message @sabir_owner</button><button class="btn ghost" id="tc">Join Telegram channel</button></div>
   <div class="card"><div class="row"><div class="meta"><b>Lite mode</b><small>Smoother on weak phones (no blur or animation)</small></div><label class="sw"><input type="checkbox" id="lt"><i></i></label></div></div>
   <div class="card"><h3>APP COMMANDS</h3>
-  <div class="row"><div class="meta"><b>Allow apps to run commands</b><small>Trusted apps can use BRIDGE_RUN. Turn OFF to block all of them at once</small></div><label class="sw"><input type="checkbox" id="re"><i></i></label></div>
+  <div class="row"><div class="meta"><b>Auto-allow every app (risky)</b><small>OFF: an unknown app shows one Allow box. ON: any app can run commands and use the API without asking. Apps allowed this way appear in the Apps tab, where you can turn them OFF</small></div><label class="sw"><input type="checkbox" id="om"><i></i></label></div>
+  <div class="row"><div class="meta"><b>Allow apps to run commands</b><small>Turn OFF to block BRIDGE_RUN for all apps at once</small></div><label class="sw"><input type="checkbox" id="re"><i></i></label></div>
   <button class="btn ghost" id="lg">Show last commands</button>
   <pre id="lgo" class="mut small" style="white-space:pre-wrap;word-break:break-all;margin:6px 0 0;font-family:monospace;display:none"></pre>
   <button class="btn ghost" id="lgc" style="display:none">Clear log</button></div>
   <div class="card"><h3>TOOLS</h3><button class="btn ghost" id="cp">Copy permission name</button></div>
-  <div class="card"><h3>ABOUT</h3><p class="mut small">Sabir Shizuku is a personal fork of Shizuku by RikkaApps (Apache-2.0 license). The name, icon, app id and permission names are different from the original.</p>
+  <div class="card"><h3>ABOUT</h3><p class="mut small">Sabir Bridge is a personal fork of Shizuku by RikkaApps (Apache-2.0 license). The name, icon, app id and permission names are different from the original.</p>
   <p class="mut small">Because of the new permission name, apps made for the original Shizuku do not appear here. Apps must be built with this fork's API.</p></div>`;
+  $('#om').checked = !!A.openMode(); $('#om').onchange = e => { A.setOpenMode(e.target.checked); toast(e.target.checked ? 'Auto-allow ON' : 'Auto-allow OFF'); };
   $('#re').checked = !!A.runEnabled(); $('#re').onchange = e => { A.setRunEnabled(e.target.checked); toast('Saved'); };
   $('#lg').onclick = () => { const l = J(A.runLog()) || []; const o = $('#lgo'); o.style.display = ''; $('#lgc').style.display = '';
     o.textContent = l.length ? l.map(x => new Date(x.t).toLocaleTimeString() + '  ' + x.pkg + '\n  $ ' + x.cmd + '\n  -> ' + x.res).join('\n\n') : 'No commands yet.'; };

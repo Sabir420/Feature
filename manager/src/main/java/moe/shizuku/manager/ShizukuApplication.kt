@@ -40,7 +40,7 @@ class ShizukuApplication : Application() {
         super.onCreate()
         application = this
         init(this)
-        // Sabir: the moment the bridge starts, allow the apps the owner switched ON (no permission dialog)
+        // Sabir: the moment the bridge starts, allow the apps that are allowed (no permission dialog)
         try {
             Shizuku.addBinderReceivedListenerSticky(Shizuku.OnBinderReceivedListener {
                 moe.shizuku.manager.web.TrustStore.autoGrantAsync(this, true)

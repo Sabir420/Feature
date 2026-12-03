@@ -18,20 +18,16 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import moe.shizuku.manager.adb.AdbMdns;
+import moe.shizuku.manager.authorization.AuthorizationManager;
 import moe.shizuku.manager.starter.StarterActivity;
 import moe.shizuku.manager.utils.EnvironmentUtils;
 import rikka.shizuku.Shizuku;
 
 /**
  * Hidden, no-UI entry point for other apps (Sketchware etc.).
- * Who may call: an app switched ON in the Apps tab (checked by package name + signing certificate, no key needed),
- * or an app that sends the private extra "key".
- * Commands (intent action):
+ * Commands (intent action) + extra "key":
  *   BRIDGE_START, BRIDGE_STOP, BRIDGE_STATUS, BRIDGE_START_ALL (bridge + original Shizuku), ORIG_START, ORIG_STOP
- *   BRIDGE_RUN   extra "cmd" (shell command), optional "timeout" seconds (default 60, max 300). Trusted apps only.
- *   BRIDGE_ME    tells the caller if it is trusted (needs no permission)
- * Use startActivityForResult, the caller is identified with getCallingPackage().
- * Result extras: command, success, running, message (+ output, exit for BRIDGE_RUN).
+ * Result extras (startActivityForResult): command, success, running, message.
  * Needs: paired once, and (to switch wireless debugging on by itself) the "auto switch" enabled in Sabir Bridge.
  */
 public class BridgeControlActivity extends Activity {
@@ -42,35 +38,34 @@ public class BridgeControlActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String cmd = "";
-    private String caller;
     private AdbMdns mdns;
     private boolean started, finished;
+    private String outExtra = "";
+    private int exitExtra = -1;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Intent in = getIntent();
         cmd = in.getAction() == null ? "" : in.getAction();
-        caller = getCallingPackage();
-        boolean trusted = caller != null && TrustStore.isTrusted(this, caller);
         if (cmd.equals("BRIDGE_ME")) {
-            done(trusted, (trusted ? "TRUSTED:" : "NOT_TRUSTED:") + caller);
+            String who = getCallingPackage();
+            boolean ok = TrustStore.isAllowedNow(this, who);
+            done(ok, (ok ? "ALLOWED:" : "NOT_ALLOWED:") + who);
             return;
         }
-        if (!trusted && !keyOk(in)) {
-            done(false, in.getStringExtra("key") != null ? "UNAUTHORIZED"
-                    : caller == null ? "USE_START_ACTIVITY_FOR_RESULT"
-                    : "NOT_ALLOWED_SWITCH_APP_ON_IN_BRIDGE_APPS_TAB");
+        // BRIDGE_RUN has its own allow check (same key / Apps tab / one Allow box); other commands need the key or an allowed app
+        if (!cmd.equals("BRIDGE_RUN") && !TrustStore.isAllowedNow(this, getCallingPackage()) && !auth(in)) {
+            done(false, "UNAUTHORIZED");
             return;
         }
-        if (running()) TrustStore.autoGrantAsync(this);
         synchronized (BridgeControlActivity.class) {
             long now = SystemClock.elapsedRealtime();
             if (!cmd.equals("BRIDGE_RUN") && cmd.equals(lastKey) && now - lastTs < 700) { done(true, "DUPLICATE_IGNORED"); return; }
             lastKey = cmd; lastTs = now;
         }
         switch (cmd) {
+            case "BRIDGE_RUN": runCommand(in); break;
             case "BRIDGE_STATUS": done(true, running() ? "RUNNING" : "NOT_RUNNING"); break;
-            case "BRIDGE_RUN": runCmd(in); break;
             case "BRIDGE_START": startBridge(false); break;
             case "BRIDGE_START_ALL": startBridge(true); break;
             case "BRIDGE_STOP":
@@ -94,13 +89,11 @@ public class BridgeControlActivity extends Activity {
         catch (Exception e) { throw new RuntimeException(e); }
     }
 
-    /** Private key check (kept for apps that do not use the Apps tab). Wrong keys are rate limited. */
-    private boolean keyOk(Intent in) {
-        String k = in.getStringExtra("key");
-        if (k == null) return false;
+    private boolean auth(Intent in) {
         long now = SystemClock.elapsedRealtime();
         synchronized (BridgeControlActivity.class) { if (now < lockUntil) return false; }
-        boolean ok = MessageDigest.isEqual(sha(k), sha(BridgeKey.KEY));
+        String k = in.getStringExtra("key");
+        boolean ok = k != null && MessageDigest.isEqual(sha(k), sha(BridgeKey.KEY));
         synchronized (BridgeControlActivity.class) {
             if (ok) { fails = 0; return true; }
             if (now - windowStart > 60000) { windowStart = now; fails = 0; }
@@ -186,20 +179,50 @@ public class BridgeControlActivity extends Activity {
         });
     }
 
-    // ---------- run a shell command for a trusted app ----------
-    private void runCmd(Intent in) {
+    // ---------- run a command for an app ----------
+    /**
+     * Needs startActivityForResult (Android then tells us exactly which app is calling).
+     * No box for: apps signed with the same key as Sabir Bridge, apps switched ON in the Apps tab,
+     * and every app when "Auto-allow" is ON in the More tab. Any other app gets one Allow / Deny box, once.
+     * Optional extra: timeout (seconds, default 60, max 300).
+     * Result extras: success (true only when exit code is 0), message, output, exit.
+     */
+    private void runCommand(Intent in) {
         if (!Integrity.ok(this)) { done(false, "MODIFIED_COPY"); return; }
-        if (caller == null || !TrustStore.isTrusted(this, caller)) {
-            done(false, caller == null ? "USE_START_ACTIVITY_FOR_RESULT" : "NOT_ALLOWED_SWITCH_APP_ON_IN_BRIDGE_APPS_TAB");
-            return;
-        }
+        final String pkg = getCallingPackage();
+        if (pkg == null) { done(false, "USE_START_ACTIVITY_FOR_RESULT"); return; }
         if (!TrustStore.runEnabled(this)) { done(false, "COMMANDS_DISABLED_IN_BRIDGE_MORE_TAB"); return; }
         if (!running()) { done(false, "BRIDGE_NOT_RUNNING"); return; }
         final String c = in.getStringExtra("cmd");
-        if (c == null || c.trim().isEmpty()) { done(false, "EMPTY_COMMAND"); return; }
+        if (c == null || c.trim().isEmpty()) { done(false, "NO_COMMAND"); return; }
         if (c.length() > 8000) { done(false, "COMMAND_TOO_LONG"); return; }
         final int timeout = Math.max(1, Math.min(300, in.getIntExtra("timeout", 60)));
-        final String who = caller;
+        if (TrustStore.isAllowed(this, pkg)) {
+            TrustStore.autoGrantAsync(this);
+            execute(pkg, c, timeout);
+        } else {
+            askAllow(pkg, c, timeout);
+        }
+    }
+
+    private void askAllow(final String pkg, final String c, final int timeout) {
+        String label = pkg;
+        try { label = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0))); }
+        catch (Throwable ignored) { }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Allow " + label + "?")
+                .setMessage(pkg + "\n\nThis app wants to run commands as the shell user through Sabir Bridge. Allow only apps you trust.")
+                .setCancelable(false)
+                .setPositiveButton("Allow all the time", (d, w) -> {
+                    if (!TrustStore.add(this, pkg)) { done(false, "CANNOT_READ_APP_SIGNATURE"); return; }
+                    TrustStore.autoGrantAsync(this, true);
+                    execute(pkg, c, timeout);
+                })
+                .setNegativeButton("Deny", (d, w) -> done(false, "DENIED_BY_USER"))
+                .show();
+    }
+
+    private void execute(final String pkg, final String c, final int timeout) {
         new Thread(() -> {
             String out = "";
             int code = -1;
@@ -213,14 +236,14 @@ public class BridgeControlActivity extends Activity {
                 Throwable e = t.getCause() != null ? t.getCause() : t;
                 msg = "RUN_ERROR:" + e.getClass().getSimpleName();
             }
-            TrustStore.log(getApplicationContext(), who, c, msg);
+            TrustStore.log(getApplicationContext(), pkg, c, msg);
             final String fo = out, fm = msg;
             final int fc = code;
-            ui.post(() -> done(fc == 0, fm, fo, fc));
+            ui.post(() -> { outExtra = fo; exitExtra = fc; done(fc == 0, fm); });
         }).start();
     }
 
-    /** Runs a command through the bridge. Returns {output (stdout+stderr), exit code, -2 = timeout}. */
+    /** Runs a command through the bridge. Returns {output (stdout+stderr), exit code; -2 = timeout}. */
     private Object[] shRun(String command, final int timeoutSec) throws Exception {
         Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
         m.setAccessible(true);
@@ -305,9 +328,7 @@ public class BridgeControlActivity extends Activity {
         }).start();
     }
 
-    private void done(boolean ok, String msg) { done(ok, msg, null, -1); }
-
-    private void done(boolean ok, String msg, String output, int exit) {
+    private void done(boolean ok, String msg) {
         if (finished) return;
         finished = true;
         Intent r = new Intent();
@@ -315,7 +336,8 @@ public class BridgeControlActivity extends Activity {
         r.putExtra("success", ok);
         r.putExtra("message", msg);
         r.putExtra("running", running());
-        if (output != null) { r.putExtra("output", output); r.putExtra("exit", exit); }
+        r.putExtra("output", outExtra);
+        r.putExtra("exit", exitExtra);
         setResult(ok ? RESULT_OK : RESULT_CANCELED, r);
         finish();
         overridePendingTransition(0, 0);

@@ -329,16 +329,18 @@ public class WebHomeActivity extends Activity {
         }
 
         private JSONObject appItem(PackageManager pm, String pkg, android.content.pm.ApplicationInfo ai, boolean allowed, boolean api) throws Exception {
+            boolean locked = TrustStore.isFixed(WebHomeActivity.this, pkg);
             JSONObject o = new JSONObject();
             o.put("pkg", pkg);
             o.put("name", String.valueOf(pm.getApplicationLabel(ai)));
             o.put("uid", ai.uid);
-            o.put("allowed", allowed);
+            o.put("allowed", allowed || locked);
+            o.put("locked", locked);
             o.put("api", api);
             return o;
         }
 
-        /** Apps that use the Shizuku API + every normal installed app. Switch ON = trusted (commands + automatic API access). */
+        /** Apps that use the Shizuku API + every normal installed app. Switch ON = allowed (commands + automatic API access). */
         @JavascriptInterface public String apps() {
             try {
                 final PackageManager pm = getPackageManager();
@@ -379,7 +381,6 @@ public class WebHomeActivity extends Activity {
                 Context ctx = WebHomeActivity.this;
                 if (allow) {
                     if (!TrustStore.add(ctx, pkg)) return "ERR: cannot read the app signature";
-                    // Apps using the Shizuku API get access now, or automatically the moment the bridge starts.
                     if (TrustStore.declaresApi(ctx, pkg)) {
                         try { AuthorizationManager.INSTANCE.grant(pkg, uid); } catch (Throwable ignored) { }
                     }
@@ -395,6 +396,10 @@ public class WebHomeActivity extends Activity {
         @JavascriptInterface public boolean runEnabled() { return TrustStore.runEnabled(WebHomeActivity.this); }
 
         @JavascriptInterface public void setRunEnabled(boolean on) { TrustStore.setRunEnabled(WebHomeActivity.this, on); }
+
+        @JavascriptInterface public boolean openMode() { return TrustStore.openMode(WebHomeActivity.this); }
+
+        @JavascriptInterface public void setOpenMode(boolean on) { TrustStore.setOpenMode(WebHomeActivity.this, on); }
 
         @JavascriptInterface public String runLog() { return TrustStore.logJson(WebHomeActivity.this); }
 
@@ -627,16 +632,6 @@ public class WebHomeActivity extends Activity {
 
         @JavascriptInterface public void setAuto(boolean on) {
             getSharedPreferences("web", MODE_PRIVATE).edit().putBoolean("auto_orig", on).apply();
-        }
-
-        /** Runs an arbitrary shell command as shell user, through this app's own running bridge. */
-        @JavascriptInterface public String runShell(String command) {
-            try {
-                if (command == null || command.trim().isEmpty()) return "(empty command)";
-                return sh(command);
-            } catch (Throwable t) {
-                return "Error: " + t.getMessage();
-            }
         }
 
         @JavascriptInterface public void classic() {

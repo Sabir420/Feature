@@ -83,3 +83,4 @@ project(':hidden-api-stub').projectDir = file("$root${File.separator}hidden-api-
 
 
 include ':bridgetest'
+include ':skbridgetest'

@@ -11,7 +11,6 @@ import android.text.TextUtils;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import moe.shizuku.manager.authorization.AuthorizationManager;
 import org.json.JSONArray;
@@ -21,15 +20,27 @@ import rikka.shizuku.Shizuku;
 /**
  * Apps the owner switched ON in the Apps tab.
  * Each trusted app is pinned to its signing certificate, so another app cannot pretend to be it by using the same package name.
- * - BRIDGE_RUN (shell commands) is allowed only for trusted apps.
- * - Trusted apps that use the Shizuku API are allowed automatically as soon as the bridge runs (no permission dialog).
+ * An app is allowed WITHOUT any box when:
+ *   1. it is signed with the same key as Sabir Bridge (sign your own apps with sabir-signing.jks), or
+ *   2. the owner switched it ON in the Apps tab (or tapped "Allow all the time" once), or
+ *   3. "Auto-allow every app" is ON in the More tab (risky, OFF by default).
+ * Allowed apps can run commands (BRIDGE_RUN) and, if they use the Shizuku API, get access automatically when the bridge starts.
  */
 public final class TrustStore {
     private static final String PREF = "trust";
     private static final String K_PKGS = "pkgs";
     private static final String K_LOG = "log";
     private static final String K_RUN = "run_enabled";
+    private static final String K_OPEN = "open_mode";
     private static long lastAuto;
+
+    /**
+     * Owner's own apps that are always allowed: the package name AND the signing key (SHA-256) must both match.
+     * Add more rows here: {"package", "sha256 without colons, lowercase"}.
+     */
+    private static final String[][] PINNED = {
+            {"com.login.sabir", "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"},
+    };
 
     private TrustStore() { }
 
@@ -78,6 +89,44 @@ public final class TrustStore {
         return now != null && now.equals(pinned);
     }
 
+    /** True if the app is signed with the same key as Sabir Bridge itself. */
+    public static boolean sameKey(Context c, String pkg) {
+        String mine = cert(c, c.getPackageName());
+        return mine != null && mine.equals(cert(c, pkg));
+    }
+
+    /** Always allowed and not switchable: signed with our key, or one of the owner's pinned apps (package + key match). */
+    public static boolean isFixed(Context c, String pkg) {
+        if (pkg == null) return false;
+        for (String[] row : PINNED) {
+            if (row[0].equals(pkg)) {
+                String now = cert(c, pkg);
+                if (now != null && now.equals(row[1])) return true;
+            }
+        }
+        return sameKey(c, pkg);
+    }
+
+    /** Allowed right now (no side effects): pinned in the Apps tab, or fixed (see isFixed). */
+    public static boolean isAllowedNow(Context c, String pkg) {
+        return pkg != null && (isTrusted(c, pkg) || isFixed(c, pkg));
+    }
+
+    /** Used when an app actually asks. In auto-allow mode the app is added to the Apps tab list (so it can be revoked). */
+    public static boolean isAllowed(Context c, String pkg) {
+        if (pkg == null) return false;
+        if (isAllowedNow(c, pkg)) return true;
+        if (openMode(c)) return add(c, pkg);
+        return false;
+    }
+
+    public static boolean openMode(Context c) { return sp(c).getBoolean(K_OPEN, false); }
+
+    public static void setOpenMode(Context c, boolean on) {
+        sp(c).edit().putBoolean(K_OPEN, on).apply();
+        if (on) autoGrantAsync(c, true);
+    }
+
     /** Trust this app now and pin its current signing certificate. */
     public static synchronized boolean add(Context c, String pkg) {
         String cert = cert(c, pkg);
@@ -123,18 +172,22 @@ public final class TrustStore {
         new Thread(() -> autoGrant(app)).start();
     }
 
-    /** Gives the Shizuku API access to every trusted app that uses it, without any permission dialog. */
+    /** Gives the Shizuku API access to every allowed app that uses it, without any permission dialog. */
     public static void autoGrant(Context c) {
         try {
             if (!Shizuku.pingBinder()) return;
             PackageManager pm = c.getPackageManager();
-            Iterator<String> it = load(c).keys();
-            while (it.hasNext()) {
-                String pkg = it.next();
+            for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
                 try {
-                    if (!isTrusted(c, pkg) || !declaresApi(c, pkg)) continue;
-                    int uid = pm.getApplicationInfo(pkg, 0).uid;
-                    if (!AuthorizationManager.INSTANCE.granted(pkg, uid)) AuthorizationManager.INSTANCE.grant(pkg, uid);
+                    if (pi.requestedPermissions == null || pi.applicationInfo == null) continue;
+                    if (pi.packageName.equals(c.getPackageName())) continue;
+                    boolean api = false;
+                    for (String p : pi.requestedPermissions)
+                        if (moe.shizuku.manager.Manifest.permission.API_V23.equals(p)) { api = true; break; }
+                    if (!api) continue;
+                    int uid = pi.applicationInfo.uid;
+                    if (AuthorizationManager.INSTANCE.granted(pi.packageName, uid)) continue;
+                    if (isAllowed(c, pi.packageName)) AuthorizationManager.INSTANCE.grant(pi.packageName, uid);
                 } catch (Throwable ignored) { }
             }
         } catch (Throwable ignored) { }

@@ -40,3 +40,14 @@ jobs:
         with:
           name: SABIR-BRIDGE-TEST
           path: bridgetest/build/outputs/apk/debug/*.apk
+
+      - name: Build Sketchware permission test app (optional)
+        continue-on-error: true
+        run: ./gradlew :skbridgetest:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: SABIR-BRIDGE-SKTEST
+          path: skbridgetest/build/outputs/apk/debug/*.apk
