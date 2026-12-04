@@ -105,7 +105,7 @@ function updSetup() {
 
 // ---------- APPS ----------
 function apps() {
-  v().innerHTML = '<div class="card"><h3>ALLOWED APPS</h3><p class="mut small">Switch ON = allowed. An allowed app can run commands through Sabir Bridge, and if it uses the Shizuku API it gets access by itself when the bridge starts, with no permission box. Apps signed with the same key as Sabir Bridge are always allowed.</p><input class="fld" id="aq" placeholder="Search apps" autocapitalize="off" autocorrect="off" spellcheck="false"><div id="al"><div class="spin"></div></div></div>';
+  v().innerHTML = '<div class="card"><h3>ALLOWED APPS</h3><p class="mut small">Switch ON = allowed. An allowed app can run commands through Sabir Bridge, and if it uses the Shizuku API it gets access by itself when the bridge starts, with no permission box. Apps signed with the same key as Sabir Bridge, and the pinned owner apps, are always allowed.</p><input class="fld" id="aq" placeholder="Search apps" autocapitalize="off" autocorrect="off" spellcheck="false"><div id="al"><div class="spin"></div></div></div>';
   let all = [];
   const draw = () => {
     const q = ($('#aq').value || '').trim().toLowerCase();
@@ -113,8 +113,7 @@ function apps() {
     $('#al').innerHTML = l.length ? l.map(a => `<div class="row"><img alt="" loading="lazy" src="https://icon.fw/${encodeURIComponent(a.pkg)}"><div class="meta"><b>${esc(a.name)}</b><small>${esc(a.pkg)}${a.locked ? ' · fixed key, always allowed' : a.api ? ' · Shizuku API' : ''}</small></div><label class="sw"><input type="checkbox" data-p="${esc(a.pkg)}" data-u="${a.uid}" ${a.allowed ? 'checked' : ''}${a.locked ? ' disabled' : ''}><i></i></label></div>`).join('')
       : '<p class="mut">No apps found.</p>';
   };
-  const reload = () => { all = J(A.apps()) || []; draw(); };
-  setTimeout(reload, 40);
+  setTimeout(() => { all = J(A.apps()) || []; draw(); }, 40);
   $('#aq').oninput = draw;
   v().onchange = e => {
     const i = e.target;

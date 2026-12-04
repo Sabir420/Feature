@@ -22,8 +22,9 @@ import rikka.shizuku.Shizuku;
  * Each trusted app is pinned to its signing certificate, so another app cannot pretend to be it by using the same package name.
  * An app is allowed WITHOUT any box when:
  *   1. it is signed with the same key as Sabir Bridge (sign your own apps with sabir-signing.jks), or
- *   2. the owner switched it ON in the Apps tab (or tapped "Allow all the time" once), or
- *   3. "Auto-allow every app" is ON in the More tab (risky, OFF by default).
+ *   2. it is one of the owner's pinned packages (PINNED_PKGS) with a matching key (see PINNED_KEYS), or
+ *   3. the owner switched it ON in the Apps tab (or tapped "Allow all the time" once), or
+ *   4. "Auto-allow every app" is ON in the More tab (risky, OFF by default).
  * Allowed apps can run commands (BRIDGE_RUN) and, if they use the Shizuku API, get access automatically when the bridge starts.
  */
 public final class TrustStore {
@@ -32,15 +33,52 @@ public final class TrustStore {
     private static final String K_LOG = "log";
     private static final String K_RUN = "run_enabled";
     private static final String K_OPEN = "open_mode";
+    private static final String K_OWNER = "owner_keys";
     private static long lastAuto;
 
+    /**
+     * Owner's own apps that are always allowed. Two rules, both keyed on the signing certificate:
+     *   - a package in PINNED_PKGS signed with any key in PINNED_KEYS is allowed straight away;
+     *   - any other package in PINNED_PKGS is allowed once and its own key is then saved (one key per
+     *     package, kept in prefs under K_OWNER), so every listed app gets access without a dialog.
+     * New package? Add one line to PINNED_PKGS. New key? Add one line to PINNED_KEYS
+     * (sha256, no colons, lowercase).
+     */
+    private static final String[] PINNED_KEYS = {
+            "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc",
+    };
+    private static final String[] PINNED_PKGS = {
+            "com.login.sabir",
+            "com.sabir.gfx",
+            "com.sabir.gfx.pro",
+            "com.sabir.gfxtool",
+            "com.sabir.gfx.in",
+    };
+
     private TrustStore() { }
+
     private static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
     private static JSONObject load(Context c) {
         try { return new JSONObject(sp(c).getString(K_PKGS, "{}")); } catch (Throwable t) { return new JSONObject(); }
+    }
+
+    private static JSONObject ownerKeys(Context c) {
+        try { return new JSONObject(sp(c).getString(K_OWNER, "{}")); } catch (Throwable t) { return new JSONObject(); }
+    }
+
+    private static boolean isPinnedPkg(String pkg) {
+        for (String p : PINNED_PKGS) if (p.equals(pkg)) return true;
+        return false;
+    }
+
+    /** True if any of the app's signing hashes (comma separated) equals key. */
+    private static boolean hasKey(String certs, String key) {
+        if (certs == null || key == null || key.isEmpty()) return false;
+        for (String h : certs.split(",")) if (h.equalsIgnoreCase(key.trim())) return true;
+        return false;
     }
 
     private static String hex(byte[] b) {
@@ -86,9 +124,30 @@ public final class TrustStore {
         return mine != null && mine.equals(cert(c, pkg));
     }
 
-    /** Always allowed and not switchable: signed with the same key as Sabir Bridge itself. */
+    /**
+     * Always allowed and not switchable: signed with our key, or one of the owner's pinned packages.
+     * A pinned package matches PINNED_KEYS, or has its own saved key (saved the first time it is seen),
+     * so all PINNED_PKGS apps are allowed even when they are signed with different keys.
+     */
     public static boolean isFixed(Context c, String pkg) {
-        return pkg != null && sameKey(c, pkg);
+        if (pkg == null) return false;
+        if (sameKey(c, pkg)) return true;
+        if (!isPinnedPkg(pkg)) return false;
+        String now = cert(c, pkg);
+        if (now == null) return false;
+        for (String k : PINNED_KEYS) if (hasKey(now, k)) return true;
+        synchronized (TrustStore.class) {
+            String saved = ownerKeys(c).optString(pkg, "");
+            if (saved.isEmpty()) {
+                try {
+                    JSONObject o = ownerKeys(c);
+                    o.put(pkg, now);
+                    sp(c).edit().putString(K_OWNER, o.toString()).apply();
+                } catch (Throwable ignored) { }
+                return true;
+            }
+            return hasKey(now, saved);
+        }
     }
 
     /** Allowed right now (no side effects): pinned in the Apps tab, or fixed (see isFixed). */

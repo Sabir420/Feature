@@ -13,7 +13,9 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import androidx.lifecycle.Observer;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -184,7 +186,9 @@ public class BridgeControlActivity extends Activity {
      * Needs startActivityForResult (Android then tells us exactly which app is calling).
      * No box for: apps signed with the same key as Sabir Bridge, apps switched ON in the Apps tab,
      * and every app when "Auto-allow" is ON in the More tab. Any other app gets one Allow / Deny box, once.
-     * No time limit by default. Optional extra "timeout" (seconds) only if the caller wants one.
+     * Optional extras: timeout (seconds; 0 or less = NO time limit, any size job runs to the end),
+     * detach (true = start in the background with nohup, the app can be closed).
+     * Output goes to a log file instead of a pipe, so big jobs (3-5 GB) are fast and use no memory.
      * Result extras: success (true only when exit code is 0), message, output, exit.
      */
     private void runCommand(Intent in) {
@@ -196,16 +200,18 @@ public class BridgeControlActivity extends Activity {
         final String c = in.getStringExtra("cmd");
         if (c == null || c.trim().isEmpty()) { done(false, "NO_COMMAND"); return; }
         if (c.length() > 8000) { done(false, "COMMAND_TOO_LONG"); return; }
-        final int timeout = Math.max(0, in.getIntExtra("timeout", 0)); // 0 = no time limit
+        // 0 (default) or less = no time limit; a positive number = kill after that many seconds
+        final int timeout = in.getIntExtra("timeout", 0);
+        final boolean detach = in.getBooleanExtra("detach", false);
         if (TrustStore.isAllowed(this, pkg)) {
             TrustStore.autoGrantAsync(this);
-            execute(pkg, c, timeout);
+            execute(pkg, c, timeout, detach);
         } else {
-            askAllow(pkg, c, timeout);
+            askAllow(pkg, c, timeout, detach);
         }
     }
 
-    private void askAllow(final String pkg, final String c, final int timeout) {
+    private void askAllow(final String pkg, final String c, final int timeout, final boolean detach) {
         String label = pkg;
         try { label = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0))); }
         catch (Throwable ignored) { }
@@ -216,22 +222,25 @@ public class BridgeControlActivity extends Activity {
                 .setPositiveButton("Allow all the time", (d, w) -> {
                     if (!TrustStore.add(this, pkg)) { done(false, "CANNOT_READ_APP_SIGNATURE"); return; }
                     TrustStore.autoGrantAsync(this, true);
-                    execute(pkg, c, timeout);
+                    execute(pkg, c, timeout, detach);
                 })
                 .setNegativeButton("Deny", (d, w) -> done(false, "DENIED_BY_USER"))
                 .show();
     }
 
-    private void execute(final String pkg, final String c, final int timeout) {
+    private void execute(final String pkg, final String c, final int timeout, final boolean detach) {
+        final String log = logPath();
+        toast(detach ? "Sabir Bridge: started (background)" : "Sabir Bridge: started");
         new Thread(() -> {
             String out = "";
             int code = -1;
             String msg;
             try {
-                Object[] r = shRun(c, timeout);
+                Object[] r = detach ? shRunDetached(c, log) : shRun(c, timeout, log);
                 out = (String) r[0];
                 code = (Integer) r[1];
-                msg = code == 0 ? "OK" : code == -2 ? "TIMEOUT" : "EXIT_" + code;
+                msg = code == 0 ? (detach ? "STARTED" : "OK") : code == -2 ? "TIMEOUT" : "EXIT_" + code;
+                if (detach && code == 0) watch(log);
             } catch (Throwable t) {
                 Throwable e = t.getCause() != null ? t.getCause() : t;
                 msg = "RUN_ERROR:" + e.getClass().getSimpleName();
@@ -239,18 +248,31 @@ public class BridgeControlActivity extends Activity {
             TrustStore.log(getApplicationContext(), pkg, c, msg);
             final String fo = out, fm = msg;
             final int fc = code;
+            if (!detach) ui.post(() -> toast(fc == 0 ? "Sabir Bridge: done" : "Sabir Bridge: " + fm));
             ui.post(() -> { outExtra = fo; exitExtra = fc; done(fc == 0, fm); });
         }).start();
     }
 
-    /** Runs a command through the bridge. Returns {output (stdout+stderr), exit code; -2 = timeout}. */
-    private Object[] shRun(String command, final int timeoutSec) throws Exception {
+    /** Log file for the running command, in our own external files dir (the shell user can write there). */
+    private String logPath() {
+        try {
+            File d = getExternalFilesDir(null);
+            if (d == null) d = getFilesDir();
+            if (!d.exists()) d.mkdirs();
+            return new File(d, "run.log").getAbsolutePath();
+        } catch (Throwable t) { return "/data/local/tmp/sabir_run.log"; }
+    }
+
+    /**
+     * Runs a command through the bridge with all output going to a file, so nothing is piped through
+     * the app: fast on low-end devices, no memory use, and the job can be any size (3-5 GB is fine).
+     * timeoutSec <= 0 means no time limit at all. Returns {last lines of the log, exit code; -2 = timeout}.
+     */
+    private Object[] shRun(String command, final int timeoutSec, final String log) throws Exception {
+        final String script = "(" + command + ") > '" + log + "' 2>&1; echo \"EXIT $?\" >> '" + log + "'";
         Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
         m.setAccessible(true);
-        final Process p = (Process) m.invoke(null, new Object[]{new String[]{"sh", "-c", command}, null, null});
-        final StringBuilder err = new StringBuilder();
-        Thread et = new Thread(() -> { try { err.append(read(p.getErrorStream())); } catch (Throwable ignored) { } });
-        et.start();
+        final Process p = (Process) m.invoke(null, new Object[]{new String[]{"sh", "-c", script}, null, null});
         final boolean[] timedOut = {false};
         Thread wd = null;
         if (timeoutSec > 0) {
@@ -259,13 +281,86 @@ public class BridgeControlActivity extends Activity {
             });
             wd.start();
         }
-        String out = read(p.getInputStream());
+        Thread et = new Thread(() -> { try { drain(p.getErrorStream()); } catch (Throwable ignored) { } });
+        et.start();
+        drain(p.getInputStream());
         int code = p.waitFor();
         if (wd != null) wd.interrupt();
-        et.join(1000);
-        String all = (out + (err.length() > 0 ? (out.isEmpty() ? "" : "\n") + err : "")).trim();
-        if (all.length() > 60000) all = all.substring(0, 60000) + "\n...[cut]";
-        return new Object[]{all, timedOut[0] ? -2 : code};
+        et.join(500);
+        return new Object[]{tail(log, 16000), timedOut[0] ? -2 : code};
+    }
+
+    /** Same command, but started with nohup so it keeps running at full speed even if this app is closed. */
+    private Object[] shRunDetached(String command, final String log) throws Exception {
+        final String script = "(" + command + ") > '" + log + "' 2>&1; echo \"EXIT $?\" >> '" + log + "'";
+        Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
+        m.setAccessible(true);
+        Process p = (Process) m.invoke(null, new Object[]{
+                new String[]{"sh", "-c", "nohup sh -c \"$1\" </dev/null >/dev/null 2>&1 & echo STARTED", "sh", script},
+                null, null});
+        String out = read(p.getInputStream()).trim();
+        p.waitFor();
+        return new Object[]{out, 0};
+    }
+
+    /** Waits for a background command to write its EXIT line, then shows a toast. Best effort. */
+    private void watch(final String log) {
+        new Thread(() -> {
+            long end = System.currentTimeMillis() + 12 * 3600 * 1000L;
+            while (System.currentTimeMillis() < end) {
+                String last = lastLine(tail(log, 600));
+                if (last.startsWith("EXIT ")) {
+                    final String ec = last.substring(5).trim();
+                    ui.post(() -> toast("0".equals(ec) ? "Sabir Bridge: done" : "Sabir Bridge: finished (exit " + ec + ")"));
+                    return;
+                }
+                try { Thread.sleep(1500); } catch (InterruptedException e) { return; }
+            }
+        }).start();
+    }
+
+    private static String lastLine(String s) {
+        if (s == null) return "";
+        s = s.trim();
+        int i = s.lastIndexOf('\n');
+        return i < 0 ? s : s.substring(i + 1).trim();
+    }
+
+    private static void drain(InputStream in) {
+        try {
+            byte[] b = new byte[8192];
+            while (in.read(b) > 0) { }
+        } catch (Throwable ignored) { }
+        try { in.close(); } catch (Throwable ignored) { }
+    }
+
+    /** Last maxBytes of a file as text; nothing beyond that is held in memory. */
+    private static String tail(String path, int maxBytes) {
+        RandomAccessFile f = null;
+        try {
+            f = new RandomAccessFile(path, "r");
+            long len = f.length();
+            long from = Math.max(0, len - maxBytes);
+            f.seek(from);
+            byte[] b = new byte[(int) (len - from)];
+            f.readFully(b);
+            String s = new String(b, StandardCharsets.UTF_8);
+            if (from > 0) s = "..." + s;
+            return s.trim();
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try { if (f != null) f.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private void toast(final String msg) {
+        try {
+            ui.post(() -> {
+                try { android.widget.Toast.makeText(getApplicationContext(), msg, android.widget.Toast.LENGTH_SHORT).show(); }
+                catch (Throwable ignored) { }
+            });
+        } catch (Throwable ignored) { }
     }
 
     // ---------- original Shizuku (separate app) ----------
