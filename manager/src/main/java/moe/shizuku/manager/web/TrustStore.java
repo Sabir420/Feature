@@ -11,7 +11,6 @@ import android.text.TextUtils;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import moe.shizuku.manager.authorization.AuthorizationManager;
 import org.json.JSONArray;
@@ -33,36 +32,9 @@ public final class TrustStore {
     private static final String K_LOG = "log";
     private static final String K_RUN = "run_enabled";
     private static final String K_OPEN = "open_mode";
-    private static final String K_PINS = "pins";
     private static long lastAuto;
 
-    /**
-     * Owner's own apps that are always allowed: the package name AND its own signing key (SHA-256) must both match.
-     * Every package has its own key line below. For now all of them hold the same real key, so everything keeps working.
-     * To give one package its own key, change only that line (sha256 of the certificate; with or without colons).
-     * The "demo" value on each line is only an example of the format. Do not use it, it matches no app.
-     */
-    private static final String KEY_LOGIN   = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 1111111111111111111111111111111111111111111111111111111111111111
-    private static final String KEY_GFX     = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 2222222222222222222222222222222222222222222222222222222222222222
-    private static final String KEY_GFX_PRO = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 3333333333333333333333333333333333333333333333333333333333333333
-    private static final String KEY_GFXTOOL = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 4444444444444444444444444444444444444444444444444444444444444444
-    private static final String KEY_GFX_IN  = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 5555555555555555555555555555555555555555555555555555555555555555
-
-    private static final String[][] PINNED = {
-            {"com.login.sabir", KEY_LOGIN},
-            {"com.sabir.gfx", KEY_GFX},
-            {"com.sabir.gfx.pro", KEY_GFX_PRO},
-            {"com.sabir.gfxtool", KEY_GFXTOOL},
-            {"com.sabir.gfx.in", KEY_GFX_IN},
-    };
-
     private TrustStore() { }
-
-    /** Lets the key be written either as A4:0D:... or a40d... (colons and capital letters are ignored). */
-    private static String norm(String k) {
-        return k == null ? "" : k.replace(":", "").replace(" ", "").toLowerCase(java.util.Locale.ROOT);
-    }
-
     private static SharedPreferences sp(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
@@ -114,84 +86,9 @@ public final class TrustStore {
         return mine != null && mine.equals(cert(c, pkg));
     }
 
-    /** Always allowed and not switchable: signed with our key, or one of the owner's pinned apps (package + key match). */
+    /** Always allowed and not switchable: signed with the same key as Sabir Bridge itself. */
     public static boolean isFixed(Context c, String pkg) {
-        if (pkg == null) return false;
-        String now = null;
-        for (String[] row : PINNED) {
-            if (row[0].equals(pkg)) {
-                if (now == null) now = cert(c, pkg);
-                if (now != null && now.equals(norm(row[1]))) return true;
-            }
-        }
-        String pinned = pins(c).optString(pkg, "");
-        if (!pinned.isEmpty()) {
-            if (now == null) now = cert(c, pkg);
-            if (now != null && now.equals(pinned)) return true;
-        }
-        return sameKey(c, pkg);
-    }
-
-    // ---------- pins added from inside the Bridge app (no rebuild needed) ----------
-
-    private static JSONObject pins(Context c) {
-        try { return new JSONObject(sp(c).getString(K_PINS, "{}")); } catch (Throwable t) { return new JSONObject(); }
-    }
-
-    private static boolean validPkg(String p) {
-        return p != null && p.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
-    }
-
-    /** Remember "this package, signed with this key (SHA-256 fingerprint)" as always allowed. Returns "OK" or a short error. */
-    public static synchronized String addPin(Context c, String pkg, String fingerprint) {
-        pkg = pkg == null ? "" : pkg.trim();
-        String fp = norm(fingerprint);
-        if (!validPkg(pkg)) return "Package name looks wrong";
-        if (!fp.matches("[0-9a-f]{64}")) return "Fingerprint must be SHA-256 (64 hex letters, colons are fine)";
-        try {
-            JSONObject o = pins(c);
-            o.put(pkg, fp);
-            sp(c).edit().putString(K_PINS, o.toString()).apply();
-            autoGrantAsync(c, true);
-            return "OK";
-        } catch (Throwable t) { return "Could not save"; }
-    }
-
-    public static synchronized void removePin(Context c, String pkg) {
-        try {
-            JSONObject o = pins(c);
-            o.remove(pkg);
-            sp(c).edit().putString(K_PINS, o.toString()).apply();
-        } catch (Throwable ignored) { }
-    }
-
-    public static String pinsJson(Context c) {
-        try {
-            JSONObject o = pins(c);
-            JSONArray a = new JSONArray();
-            Iterator<String> it = o.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                JSONObject e = new JSONObject();
-                e.put("pkg", k);
-                e.put("fp", o.optString(k));
-                a.put(e);
-            }
-            return a.toString();
-        } catch (Throwable t) { return "[]"; }
-    }
-
-    /** Reads "package|fingerprint" (or package and fingerprint separated by space / new line) from text. */
-    public static String addFromText(Context c, String text) {
-        if (text == null || text.trim().isEmpty()) return "Clipboard is empty";
-        String pkg = null, fp = null;
-        for (String t : text.trim().split("[|\\s,;]+")) {
-            String n = norm(t);
-            if (n.matches("[0-9a-f]{64}")) fp = t;
-            else if (pkg == null && t.indexOf('.') > 0) pkg = t;
-        }
-        if (pkg == null || fp == null) return "Clipboard needs: package|fingerprint";
-        return addPin(c, pkg, fp);
+        return pkg != null && sameKey(c, pkg);
     }
 
     /** Allowed right now (no side effects): pinned in the Apps tab, or fixed (see isFixed). */

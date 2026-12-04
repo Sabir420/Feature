@@ -393,21 +393,6 @@ public class WebHomeActivity extends Activity {
             } catch (Throwable t) { return "ERR: " + t.getMessage(); }
         }
 
-        @JavascriptInterface public String pins() { return TrustStore.pinsJson(WebHomeActivity.this); }
-
-        @JavascriptInterface public String addPin(String pkg, String fp) { return TrustStore.addPin(WebHomeActivity.this, pkg, fp); }
-
-        @JavascriptInterface public void removePin(String pkg) { TrustStore.removePin(WebHomeActivity.this, pkg); }
-
-        @JavascriptInterface public String addFromClipboard() {
-            try {
-                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                android.content.ClipData cd = cm.getPrimaryClip();
-                CharSequence t = (cd != null && cd.getItemCount() > 0) ? cd.getItemAt(0).coerceToText(WebHomeActivity.this) : null;
-                return TrustStore.addFromText(WebHomeActivity.this, t == null ? null : t.toString());
-            } catch (Throwable t) { return "Cannot read clipboard"; }
-        }
-
         @JavascriptInterface public boolean runEnabled() { return TrustStore.runEnabled(WebHomeActivity.this); }
 
         @JavascriptInterface public void setRunEnabled(boolean on) { TrustStore.setRunEnabled(WebHomeActivity.this, on); }
