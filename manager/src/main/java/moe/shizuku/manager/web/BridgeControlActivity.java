@@ -67,7 +67,12 @@ public class BridgeControlActivity extends Activity {
         }
         switch (cmd) {
             case "BRIDGE_RUN": runCommand(in); break;
-            case "BRIDGE_STATUS": done(true, running() ? "RUNNING" : "NOT_RUNNING"); break;
+            case "BRIDGE_STATUS": {
+                boolean rn = running();
+                toast(rn ? "Bridge: RUNNING" : "Bridge: NOT RUNNING");
+                done(true, rn ? "RUNNING" : "NOT_RUNNING");
+                break;
+            }
             case "BRIDGE_START": startBridge(false); break;
             case "BRIDGE_START_ALL": startBridge(true); break;
             case "BRIDGE_STOP":
@@ -194,24 +199,25 @@ public class BridgeControlActivity extends Activity {
     private void runCommand(Intent in) {
         if (!Integrity.ok(this)) { done(false, "MODIFIED_COPY"); return; }
         final String pkg = getCallingPackage();
-        if (pkg == null) { done(false, "USE_START_ACTIVITY_FOR_RESULT"); return; }
-        if (!TrustStore.runEnabled(this)) { done(false, "COMMANDS_DISABLED_IN_BRIDGE_MORE_TAB"); return; }
-        if (!running()) { done(false, "BRIDGE_NOT_RUNNING"); return; }
+        if (pkg == null) { toast("Sabir Bridge: caller unknown, use startActivityForResult"); done(false, "USE_START_ACTIVITY_FOR_RESULT"); return; }
+        if (!TrustStore.runEnabled(this)) { toast("Sabir Bridge: commands are off (More tab)"); done(false, "COMMANDS_DISABLED_IN_BRIDGE_MORE_TAB"); return; }
+        if (!running()) { toast("Sabir Bridge: bridge NOT running"); done(false, "BRIDGE_NOT_RUNNING"); return; }
         final String c = in.getStringExtra("cmd");
         if (c == null || c.trim().isEmpty()) { done(false, "NO_COMMAND"); return; }
         if (c.length() > 8000) { done(false, "COMMAND_TOO_LONG"); return; }
         // 0 (default) or less = no time limit; a positive number = kill after that many seconds
         final int timeout = in.getIntExtra("timeout", 0);
         final boolean detach = in.getBooleanExtra("detach", false);
+        final boolean turbo = in.getBooleanExtra("turbo", false);
         if (TrustStore.isAllowed(this, pkg)) {
             TrustStore.autoGrantAsync(this);
-            execute(pkg, c, timeout, detach);
+            execute(pkg, c, timeout, detach, turbo);
         } else {
-            askAllow(pkg, c, timeout, detach);
+            askAllow(pkg, c, timeout, detach, turbo);
         }
     }
 
-    private void askAllow(final String pkg, final String c, final int timeout, final boolean detach) {
+    private void askAllow(final String pkg, final String c, final int timeout, final boolean detach, final boolean turbo) {
         String label = pkg;
         try { label = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0))); }
         catch (Throwable ignored) { }
@@ -220,15 +226,15 @@ public class BridgeControlActivity extends Activity {
                 .setMessage(pkg + "\n\nThis app wants to run commands as the shell user through Sabir Bridge. Allow only apps you trust.")
                 .setCancelable(false)
                 .setPositiveButton("Allow all the time", (d, w) -> {
-                    if (!TrustStore.add(this, pkg)) { done(false, "CANNOT_READ_APP_SIGNATURE"); return; }
+                    if (!TrustStore.add(this, pkg)) { toast("Sabir Bridge: cannot read app signature"); done(false, "CANNOT_READ_APP_SIGNATURE"); return; }
                     TrustStore.autoGrantAsync(this, true);
-                    execute(pkg, c, timeout, detach);
+                    execute(pkg, c, timeout, detach, turbo);
                 })
-                .setNegativeButton("Deny", (d, w) -> done(false, "DENIED_BY_USER"))
+                .setNegativeButton("Deny", (d, w) -> { toast("Sabir Bridge: denied"); done(false, "DENIED_BY_USER"); })
                 .show();
     }
 
-    private void execute(final String pkg, final String c, final int timeout, final boolean detach) {
+    private void execute(final String pkg, final String c, final int timeout, final boolean detach, final boolean turbo) {
         final String log = logPath();
         toast(detach ? "Sabir Bridge: started (background)" : "Sabir Bridge: started");
         new Thread(() -> {
@@ -236,7 +242,7 @@ public class BridgeControlActivity extends Activity {
             int code = -1;
             String msg;
             try {
-                Object[] r = detach ? shRunDetached(c, log) : shRun(c, timeout, log);
+                Object[] r = detach ? shRunDetached(c, log, turbo) : shRun(c, timeout, log, turbo);
                 out = (String) r[0];
                 code = (Integer) r[1];
                 msg = code == 0 ? (detach ? "STARTED" : "OK") : code == -2 ? "TIMEOUT" : "EXIT_" + code;
@@ -264,15 +270,29 @@ public class BridgeControlActivity extends Activity {
     }
 
     /**
+     * Keeps a big job from freezing the phone: lowest I/O priority (best effort) and low CPU priority,
+     * only when the device has ionice / nice. Throughput stays the same, the UI stays smooth.
+     */
+    private static final String NICE_ON =
+            "N=''; "
+            + "command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 7 true >/dev/null 2>&1 && N='ionice -c 2 -n 7'; "
+            + "command -v nice >/dev/null 2>&1 && nice -n 10 true >/dev/null 2>&1 && N=\"$N nice -n 10\"; ";
+    /** turbo: no priority lowering at all, the job gets the full storage bandwidth. */
+    private static final String NICE_OFF = "N=''; ";
+
+    /**
      * Runs a command through the bridge with all output going to a file, so nothing is piped through
      * the app: fast on low-end devices, no memory use, and the job can be any size (3-5 GB is fine).
      * timeoutSec <= 0 means no time limit at all. Returns {last lines of the log, exit code; -2 = timeout}.
      */
-    private Object[] shRun(String command, final int timeoutSec, final String log) throws Exception {
-        final String script = "(" + command + ") > '" + log + "' 2>&1; echo \"EXIT $?\" >> '" + log + "'";
+    private Object[] shRun(String command, final int timeoutSec, final String log, final boolean turbo) throws Exception {
+        final String f = "/data/local/tmp/sabir_cmd_" + System.currentTimeMillis() + ".sh";
+        final String script = "printf '%s\\n' \"$1\" > '" + f + "'; " + (turbo ? NICE_OFF : NICE_ON)
+                + "$N sh '" + f + "' > '" + log + "' 2>&1; "
+                + "echo \"EXIT $?\" >> '" + log + "'; rm -f '" + f + "'";
         Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
         m.setAccessible(true);
-        final Process p = (Process) m.invoke(null, new Object[]{new String[]{"sh", "-c", script}, null, null});
+        final Process p = (Process) m.invoke(null, new Object[]{new String[]{"sh", "-c", script, "sh", command}, null, null});
         final boolean[] timedOut = {false};
         Thread wd = null;
         if (timeoutSec > 0) {
@@ -291,12 +311,15 @@ public class BridgeControlActivity extends Activity {
     }
 
     /** Same command, but started with nohup so it keeps running at full speed even if this app is closed. */
-    private Object[] shRunDetached(String command, final String log) throws Exception {
-        final String script = "(" + command + ") > '" + log + "' 2>&1; echo \"EXIT $?\" >> '" + log + "'";
+    private Object[] shRunDetached(String command, final String log, final boolean turbo) throws Exception {
+        final String f = "/data/local/tmp/sabir_cmd_" + System.currentTimeMillis() + ".sh";
+        final String script = "printf '%s\\n' \"$1\" > '" + f + "'; " + (turbo ? NICE_OFF : NICE_ON)
+                + "nohup sh -c \"$N sh '" + f + "' > '" + log + "' 2>&1; echo EXIT \\$? >> '" + log + "'; rm -f '" + f + "'\" "
+                + "</dev/null >/dev/null 2>&1 & echo STARTED";
         Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
         m.setAccessible(true);
         Process p = (Process) m.invoke(null, new Object[]{
-                new String[]{"sh", "-c", "nohup sh -c \"$1\" </dev/null >/dev/null 2>&1 & echo STARTED", "sh", script},
+                new String[]{"sh", "-c", script, "sh", command},
                 null, null});
         String out = read(p.getInputStream()).trim();
         p.waitFor();
@@ -328,7 +351,7 @@ public class BridgeControlActivity extends Activity {
 
     private static void drain(InputStream in) {
         try {
-            byte[] b = new byte[8192];
+            byte[] b = new byte[131072]; // 128 KB buffer
             while (in.read(b) > 0) { }
         } catch (Throwable ignored) { }
         try { in.close(); } catch (Throwable ignored) { }
@@ -351,6 +374,21 @@ public class BridgeControlActivity extends Activity {
             return "";
         } finally {
             try { if (f != null) f.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** Copies one file with a 128 KB buffer: fast and low on memory. */
+    static void copyFile(File from, File to) throws Exception {
+        InputStream in = new java.io.FileInputStream(from);
+        java.io.OutputStream out = new java.io.FileOutputStream(to);
+        try {
+            byte[] buf = new byte[131072]; // 128 KB buffer for fast copy
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush();
+        } finally {
+            try { in.close(); } catch (Throwable ignored) { }
+            try { out.close(); } catch (Throwable ignored) { }
         }
     }
 
