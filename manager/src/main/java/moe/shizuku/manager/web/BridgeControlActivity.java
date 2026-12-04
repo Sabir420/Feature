@@ -184,7 +184,7 @@ public class BridgeControlActivity extends Activity {
      * Needs startActivityForResult (Android then tells us exactly which app is calling).
      * No box for: apps signed with the same key as Sabir Bridge, apps switched ON in the Apps tab,
      * and every app when "Auto-allow" is ON in the More tab. Any other app gets one Allow / Deny box, once.
-     * Optional extra: timeout (seconds, default 60, max 300).
+     * No time limit by default. Optional extra "timeout" (seconds) only if the caller wants one.
      * Result extras: success (true only when exit code is 0), message, output, exit.
      */
     private void runCommand(Intent in) {
@@ -196,7 +196,7 @@ public class BridgeControlActivity extends Activity {
         final String c = in.getStringExtra("cmd");
         if (c == null || c.trim().isEmpty()) { done(false, "NO_COMMAND"); return; }
         if (c.length() > 8000) { done(false, "COMMAND_TOO_LONG"); return; }
-        final int timeout = Math.max(1, Math.min(300, in.getIntExtra("timeout", 60)));
+        final int timeout = Math.max(0, in.getIntExtra("timeout", 0)); // 0 = no time limit
         if (TrustStore.isAllowed(this, pkg)) {
             TrustStore.autoGrantAsync(this);
             execute(pkg, c, timeout);
@@ -252,13 +252,16 @@ public class BridgeControlActivity extends Activity {
         Thread et = new Thread(() -> { try { err.append(read(p.getErrorStream())); } catch (Throwable ignored) { } });
         et.start();
         final boolean[] timedOut = {false};
-        Thread wd = new Thread(() -> {
-            try { Thread.sleep(timeoutSec * 1000L); timedOut[0] = true; p.destroy(); } catch (InterruptedException ignored) { }
-        });
-        wd.start();
+        Thread wd = null;
+        if (timeoutSec > 0) {
+            wd = new Thread(() -> {
+                try { Thread.sleep(timeoutSec * 1000L); timedOut[0] = true; p.destroy(); } catch (InterruptedException ignored) { }
+            });
+            wd.start();
+        }
         String out = read(p.getInputStream());
         int code = p.waitFor();
-        wd.interrupt();
+        if (wd != null) wd.interrupt();
         et.join(1000);
         String all = (out + (err.length() > 0 ? (out.isEmpty() ? "" : "\n") + err : "")).trim();
         if (all.length() > 60000) all = all.substring(0, 60000) + "\n...[cut]";

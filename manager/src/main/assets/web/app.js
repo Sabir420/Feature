@@ -105,7 +105,8 @@ function updSetup() {
 
 // ---------- APPS ----------
 function apps() {
-  v().innerHTML = '<div class="card"><h3>ALLOWED APPS</h3><p class="mut small">Switch ON = allowed. An allowed app can run commands through Sabir Bridge, and if it uses the Shizuku API it gets access by itself when the bridge starts, with no permission box. Apps signed with the same key as Sabir Bridge, and the pinned owner apps, are always allowed.</p><input class="fld" id="aq" placeholder="Search apps" autocapitalize="off" autocorrect="off" spellcheck="false"><div id="al"><div class="spin"></div></div></div>';
+  v().innerHTML = '<div class="card"><h3>ADD APP KEY</h3><p class="mut small">In your project tap its copy-key button, then tap Add from clipboard here. Or type the package name and paste the key fingerprint, then tap Add. The app is allowed from then on, no rebuild needed.</p><button class="btn" id="pc">Add from clipboard</button><input class="fld" id="pp" placeholder="Package name, e.g. com.sabir.gfx" autocapitalize="off" autocorrect="off" spellcheck="false"><input class="fld" id="pf" placeholder="Key fingerprint (SHA-256)" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn ghost" id="pa">Add</button><div id="pl"></div></div>' +
+    '<div class="card"><h3>ALLOWED APPS</h3><p class="mut small">Switch ON = allowed. An allowed app can run commands through Sabir Bridge, and if it uses the Shizuku API it gets access by itself when the bridge starts, with no permission box. Apps signed with the same key as Sabir Bridge, and the pinned owner apps, are always allowed.</p><input class="fld" id="aq" placeholder="Search apps" autocapitalize="off" autocorrect="off" spellcheck="false"><div id="al"><div class="spin"></div></div></div>';
   let all = [];
   const draw = () => {
     const q = ($('#aq').value || '').trim().toLowerCase();
@@ -113,8 +114,21 @@ function apps() {
     $('#al').innerHTML = l.length ? l.map(a => `<div class="row"><img alt="" loading="lazy" src="https://icon.fw/${encodeURIComponent(a.pkg)}"><div class="meta"><b>${esc(a.name)}</b><small>${esc(a.pkg)}${a.locked ? ' · fixed key, always allowed' : a.api ? ' · Shizuku API' : ''}</small></div><label class="sw"><input type="checkbox" data-p="${esc(a.pkg)}" data-u="${a.uid}" ${a.allowed ? 'checked' : ''}${a.locked ? ' disabled' : ''}><i></i></label></div>`).join('')
       : '<p class="mut">No apps found.</p>';
   };
-  setTimeout(() => { all = J(A.apps()) || []; draw(); }, 40);
+  const reload = () => { all = J(A.apps()) || []; draw(); };
+  const drawPins = () => {
+    const l = J(A.pins()) || [];
+    $('#pl').innerHTML = l.map(x => `<div class="row"><div class="meta"><b>${esc(x.pkg)}</b><small>${esc(x.fp.slice(0, 16))}...</small></div><button class="btn ghost" data-rm="${esc(x.pkg)}">Remove</button></div>`).join('');
+  };
+  setTimeout(() => { reload(); drawPins(); }, 40);
   $('#aq').oninput = draw;
+  $('#pc').onclick = () => { const r = A.addFromClipboard(); toast(r === 'OK' ? 'Added' : r); drawPins(); reload(); };
+  $('#pa').onclick = () => {
+    const r = A.addPin($('#pp').value.trim(), $('#pf').value.trim());
+    toast(r === 'OK' ? 'Added' : r);
+    if (r === 'OK') { $('#pp').value = ''; $('#pf').value = ''; }
+    drawPins(); reload();
+  };
+  $('#pl').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { A.removePin(b.dataset.rm); toast('Removed'); drawPins(); reload(); } };
   v().onchange = e => {
     const i = e.target;
     if (i.dataset && i.dataset.p) {
