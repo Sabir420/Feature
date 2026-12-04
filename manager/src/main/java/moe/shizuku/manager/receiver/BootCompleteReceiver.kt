@@ -65,25 +65,34 @@ class BootCompleteReceiver : BroadcastReceiver() {
         Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            val latch = CountDownLatch(1)
-            val adbMdns = AdbMdns(context, AdbMdns.TLS_CONNECT) { port ->
-                if (port <= 0) return@AdbMdns
-                try {
-                    val keystore = PreferenceAdbKeyStore(ShizukuSettings.getPreferences())
-                    val key = AdbKey(keystore, "shizuku")
-                    val client = AdbClient("127.0.0.1", port, key)
-                    client.connect()
-                    client.shellCommand(Starter.internalCommand, null)
-                    client.close()
-                } catch (_: Exception) {
+            // Boot ke baad wireless debugging ka port aane me waqt lagta hai: 3 koshish, har ek 20 second.
+            var ok = false
+            for (attempt in 1..3) {
+                if (ok) break
+                val latch = CountDownLatch(1)
+                val adbMdns = AdbMdns(context, AdbMdns.TLS_CONNECT) { port ->
+                    if (port <= 0) return@AdbMdns
+                    try {
+                        val keystore = PreferenceAdbKeyStore(ShizukuSettings.getPreferences())
+                        val key = AdbKey(keystore, "shizuku")
+                        val client = AdbClient("127.0.0.1", port, key)
+                        client.connect()
+                        client.shellCommand(Starter.internalCommand, null)
+                        client.close()
+                        ok = true
+                    } catch (_: Exception) {
+                    }
+                    latch.countDown()
                 }
-                latch.countDown()
-            }
-            if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) == 1) {
+                if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) != 1) {
+                    Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                }
                 adbMdns.start()
-                latch.await(3, TimeUnit.SECONDS)
+                latch.await(20, TimeUnit.SECONDS)
                 adbMdns.stop()
+                if (!ok) Thread.sleep(5000)
             }
+            Log.i(AppConstants.TAG, if (ok) "Bridge started on boot" else "Bridge boot start failed")
             pending.finish()
         }
     }

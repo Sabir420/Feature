@@ -254,7 +254,7 @@ public class BridgeControlActivity extends Activity {
             TrustStore.log(getApplicationContext(), pkg, c, msg);
             final String fo = out, fm = msg;
             final int fc = code;
-            if (!detach) ui.post(() -> toast(fc == 0 ? "Sabir Bridge: done" : "Sabir Bridge: " + fm));
+            if (!detach) ui.post(() -> toast(fc == 0 ? "Sabir Bridge: SUCCESS" : "Sabir Bridge: FAILED (exit " + fc + ")"));
             ui.post(() -> { outExtra = fo; exitExtra = fc; done(fc == 0, fm); });
         }).start();
     }
@@ -334,7 +334,7 @@ public class BridgeControlActivity extends Activity {
                 String last = lastLine(tail(log, 600));
                 if (last.startsWith("EXIT ")) {
                     final String ec = last.substring(5).trim();
-                    ui.post(() -> toast("0".equals(ec) ? "Sabir Bridge: done" : "Sabir Bridge: finished (exit " + ec + ")"));
+                    ui.post(() -> toast("0".equals(ec) ? "Sabir Bridge: SUCCESS" : "Sabir Bridge: FAILED (exit " + ec + ")"));
                     return;
                 }
                 try { Thread.sleep(1500); } catch (InterruptedException e) { return; }
