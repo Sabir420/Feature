@@ -35,16 +35,23 @@ public final class TrustStore {
     private static long lastAuto;
 
     /**
-     * Owner's own apps that are always allowed: the package name AND the signing key (SHA-256) must both match.
-     * New package? Add one line to PINNED_PKGS. New key? Change PINNED_KEY (sha256, no colons, lowercase).
+     * Owner's own apps that are always allowed: the package name AND its own signing key (SHA-256) must both match.
+     * Every package has its own key line below. For now all of them hold the same real key, so everything keeps working.
+     * To give one package its own key, change only that line (sha256 of the certificate, no colons, lowercase).
+     * The "demo" value on each line is only an example of the format. Do not use it, it matches no app.
      */
-    private static final String PINNED_KEY = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc";
-    private static final String[] PINNED_PKGS = {
-            "com.login.sabir",
-            "com.sabir.gfx",
-            "com.sabir.gfx.pro",
-            "com.sabir.gfxtool",
-            "com.sabir.gfx.in",
+    private static final String KEY_LOGIN   = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 1111111111111111111111111111111111111111111111111111111111111111
+    private static final String KEY_GFX     = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 2222222222222222222222222222222222222222222222222222222222222222
+    private static final String KEY_GFX_PRO = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 3333333333333333333333333333333333333333333333333333333333333333
+    private static final String KEY_GFXTOOL = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 4444444444444444444444444444444444444444444444444444444444444444
+    private static final String KEY_GFX_IN  = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"; // demo: 5555555555555555555555555555555555555555555555555555555555555555
+
+    private static final String[][] PINNED = {
+            {"com.login.sabir", KEY_LOGIN},
+            {"com.sabir.gfx", KEY_GFX},
+            {"com.sabir.gfx.pro", KEY_GFX_PRO},
+            {"com.sabir.gfxtool", KEY_GFXTOOL},
+            {"com.sabir.gfx.in", KEY_GFX_IN},
     };
 
     private TrustStore() { }
@@ -103,11 +110,10 @@ public final class TrustStore {
     /** Always allowed and not switchable: signed with our key, or one of the owner's pinned apps (package + key match). */
     public static boolean isFixed(Context c, String pkg) {
         if (pkg == null) return false;
-        for (String p : PINNED_PKGS) {
-            if (p.equals(pkg)) {
+        for (String[] row : PINNED) {
+            if (row[0].equals(pkg)) {
                 String now = cert(c, pkg);
-                if (now != null && now.equals(PINNED_KEY)) return true;
-                break;
+                return now != null && now.equals(row[1]);
             }
         }
         return sameKey(c, pkg);
