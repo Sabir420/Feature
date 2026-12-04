@@ -36,10 +36,15 @@ public final class TrustStore {
 
     /**
      * Owner's own apps that are always allowed: the package name AND the signing key (SHA-256) must both match.
-     * Add more rows here: {"package", "sha256 without colons, lowercase"}.
+     * New package? Add one line to PINNED_PKGS. New key? Change PINNED_KEY (sha256, no colons, lowercase).
      */
-    private static final String[][] PINNED = {
-            {"com.login.sabir", "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"},
+    private static final String PINNED_KEY = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc";
+    private static final String[] PINNED_PKGS = {
+            "com.login.sabir",
+            "com.sabir.gfx",
+            "com.sabir.gfx.pro",
+            "com.sabir.gfxtool",
+            "com.sabir.gfx.in",
     };
 
     private TrustStore() { }
@@ -98,10 +103,11 @@ public final class TrustStore {
     /** Always allowed and not switchable: signed with our key, or one of the owner's pinned apps (package + key match). */
     public static boolean isFixed(Context c, String pkg) {
         if (pkg == null) return false;
-        for (String[] row : PINNED) {
-            if (row[0].equals(pkg)) {
+        for (String p : PINNED_PKGS) {
+            if (p.equals(pkg)) {
                 String now = cert(c, pkg);
-                if (now != null && now.equals(row[1])) return true;
+                if (now != null && now.equals(PINNED_KEY)) return true;
+                break;
             }
         }
         return sameKey(c, pkg);
