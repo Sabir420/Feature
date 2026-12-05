@@ -696,6 +696,7 @@ function pollRemote(){
 
 var hf=-1;
 function tile(f){
+  if(HIDDEN[f[0]]) return "";   // server se OFF => tile chhupa rahega
   var n=parseInt(f[0].slice(1),10),h=Math.round(((n-1)*137.508)%360);
 return '<button class="ft'+(S[f[0]]?' on':'')+'" data-f="'+f[0]+'" style="--h:'+h+'"><div class="g1"><b>'+ea(f[2])+'</b><span class="d">'+ea(f[3])+'</span></div><span class="sw"></span></button>'}
 function cat(c,head){var t="";F.forEach(function(f){if(f[1]===c)t+=tile(f)});
