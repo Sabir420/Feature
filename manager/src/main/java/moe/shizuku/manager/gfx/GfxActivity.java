@@ -14,11 +14,19 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -28,24 +36,42 @@ import java.io.FileReader;
 import java.util.Locale;
 
 /**
- * Gfx tool ka main screen. Poora UI assets/web/login.html aur assets/web/pubg.html me hai,
- * ye class sirf WebView aur native bridge (JS interface "Android") deti hai.
+ * Gfx tool ka main screen.
+ * - login.html (assets) sirf LOGIC hai, usme UI nahi hoti -> wo ek chhote chhupe WebView me chalti hai.
+ * - Login screen native hai (EditText + LOGIN button), bilkul purane Sketchware app jaisa.
+ * - Login success hone par pubg.html wale bade WebView me app khul jata hai.
  */
 public class GfxActivity extends Activity {
 
     private static final int REQ_VPN = 1001;
 
-    private WebView wv;
+    private WebView wv;          // bada WebView (pubg.html)
+    private WebView loginWv;     // chhupa WebView (login.html logic)
+    private LinearLayout loginBox;
+    private EditText keyInput;
+    private TextView statusText;
+
+    private boolean appLoaded = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Intent pendingVpn;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        buildUi();
+        loginWv.loadUrl("file:///android_asset/web/login.html");
+    }
 
+    private void buildUi() {
+        float d = getResources().getDisplayMetrics().density;
+        int pad = (int) (22 * d);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#050818"));
+
+        // bada WebView — app
         wv = new WebView(this);
         wv.setBackgroundColor(Color.parseColor("#050818"));
-
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -53,7 +79,6 @@ public class GfxActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setMediaPlaybackRequiresUserGesture(false);
-
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
@@ -64,16 +89,110 @@ public class GfxActivity extends Activity {
                 return false;
             }
         });
-
         wv.addJavascriptInterface(new Api(), "Android");
-        setContentView(wv);
-        load("login.html");
+        wv.setVisibility(View.GONE);
+        root.addView(wv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // chhupa WebView — sirf login logic
+        loginWv = new WebView(this);
+        WebSettings ls = loginWv.getSettings();
+        ls.setJavaScriptEnabled(true);
+        ls.setDomStorageEnabled(true);
+        ls.setAllowFileAccess(true);
+        ls.setAllowContentAccess(true);
+        ls.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        loginWv.addJavascriptInterface(new Api(), "Android");
+        root.addView(loginWv, new FrameLayout.LayoutParams(1, 1));
+
+        // native login screen
+        loginBox = new LinearLayout(this);
+        loginBox.setOrientation(LinearLayout.VERTICAL);
+        loginBox.setBackgroundColor(Color.parseColor("#050818"));
+        loginBox.setPadding(pad, pad * 3, pad, pad);
+        loginBox.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView title = new TextView(this);
+        title.setText("Sabir Vision Mods");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
+        loginBox.addView(title, lp());
+
+        TextView sub = new TextView(this);
+        sub.setText("Licence key dalo aur LOGIN dabao");
+        sub.setTextColor(Color.parseColor("#9aa4d6"));
+        sub.setTextSize(13);
+        sub.setGravity(Gravity.CENTER);
+        loginBox.addView(sub, lp());
+
+        keyInput = new EditText(this);
+        keyInput.setHint("Licence key");
+        keyInput.setSingleLine(true);
+        keyInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        keyInput.setTextColor(Color.WHITE);
+        keyInput.setHintTextColor(Color.parseColor("#9aa4d6"));
+        loginBox.addView(keyInput, lp());
+
+        Button btn = new Button(this);
+        btn.setText("LOGIN");
+        btn.setAllCaps(false);
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { doLogin(); }
+        });
+        loginBox.addView(btn, lp());
+
+        statusText = new TextView(this);
+        statusText.setTextColor(Color.parseColor("#9aa4d6"));
+        statusText.setTextSize(13);
+        statusText.setGravity(Gravity.CENTER);
+        loginBox.addView(statusText, lp());
+
+        root.addView(loginBox, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        setContentView(root);
     }
 
-    private void load(final String page) {
+    private LinearLayout.LayoutParams lp() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = (int) (10 * getResources().getDisplayMetrics().density);
+        return p;
+    }
+
+    private String serial() {
+        try { return Build.ID.replace(".", "a"); } catch (Throwable t) { return "unknown"; }
+    }
+
+    private void doLogin() {
+        final String key = keyInput.getText().toString().trim();
+        if (key.isEmpty()) { statusText.setText("Pehle licence key dalo"); return; }
+        statusText.setText("Checking...");
+        String safe = key.replace("\\", "\\\\").replace("'", "\\'");
+        loginWv.evaluateJavascript("doLogin('" + safe + "','" + serial() + "')", null);
+    }
+
+    private void showApp() {
         ui.post(new Runnable() {
             @Override public void run() {
-                try { wv.loadUrl("file:///android_asset/web/" + page); } catch (Throwable ignored) { }
+                loginBox.setVisibility(View.GONE);
+                wv.setVisibility(View.VISIBLE);
+                if (!appLoaded) {
+                    appLoaded = true;
+                    wv.loadUrl("file:///android_asset/web/pubg.html");
+                }
+            }
+        });
+    }
+
+    private void showLogin() {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                appLoaded = false;
+                wv.setVisibility(View.GONE);
+                loginBox.setVisibility(View.VISIBLE);
+                statusText.setText("");
             }
         });
     }
@@ -116,7 +235,7 @@ public class GfxActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (wv != null && wv.canGoBack()) wv.goBack();
+        if (wv != null && wv.getVisibility() == View.VISIBLE && wv.canGoBack()) wv.goBack();
         else super.onBackPressed();
     }
 
@@ -131,9 +250,7 @@ public class GfxActivity extends Activity {
     public class Api {
 
         @JavascriptInterface
-        public String getSerial() {
-            try { return Build.ID.replace(".", "a"); } catch (Throwable t) { return "unknown"; }
-        }
+        public String getSerial() { return serial(); }
 
         @JavascriptInterface
         public String getRam() {
@@ -148,9 +265,7 @@ public class GfxActivity extends Activity {
                 r.close();
             } catch (Throwable ignored) { }
             if (total <= 0) return "";
-            double tg = total / 1048576.0;
-            double ug = (total - avail) / 1048576.0;
-            return String.format(Locale.US, "%.1f,%.1f", tg, ug);
+            return String.format(Locale.US, "%.1f,%.1f", total / 1048576.0, (total - avail) / 1048576.0);
         }
 
         @JavascriptInterface
@@ -220,14 +335,20 @@ public class GfxActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void goToLogin() { load("login.html"); }
+        public void goToLogin() { showLogin(); }
 
         @JavascriptInterface
         public void onLoginResult(String status, String key, String expiry, String mod) {
             if ("success".equals(status)) {
-                load("pubg.html");
+                showApp();
             } else {
-                toast(expiry == null || expiry.isEmpty() ? "Login fail" : expiry);
+                final String m = (expiry == null || expiry.isEmpty()) ? "Login fail" : expiry;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (statusText != null) statusText.setText(m);
+                    }
+                });
+                toast(m);
             }
         }
 
@@ -259,15 +380,13 @@ public class GfxActivity extends Activity {
                 String nm = p.optString("name", dns);
                 if (!dns.isEmpty()) startDns(dns, nm);
             } else if ("dns_stop".equals(name) || "dns_off".equals(name)) {
-                try {
-                    startService(new Intent(GfxActivity.this, DnsVpnService.class).putExtra("dns", ""));
-                } catch (Throwable ignored) { }
+                try { startService(new Intent(GfxActivity.this, DnsVpnService.class).putExtra("dns", "")); }
+                catch (Throwable ignored) { }
             } else if ("crosshair".equals(name)) {
                 startCrosshair(p);
             } else if ("crosshair_move".equals(name)) {
-                try {
-                    startService(new Intent(GfxActivity.this, CrosshairService.class).setAction("move"));
-                } catch (Throwable ignored) { }
+                try { startService(new Intent(GfxActivity.this, CrosshairService.class).setAction("move")); }
+                catch (Throwable ignored) { }
             } else if ("copy_text".equals(name)) {
                 copyText(p.optString("text", p.optString("value", "")));
             } else if (name.startsWith("firewall")) {
@@ -279,8 +398,7 @@ public class GfxActivity extends Activity {
     private void startCrosshair(JSONObject p) {
         try {
             Intent i = new Intent(this, CrosshairService.class);
-            boolean on = p.optBoolean("on", true);
-            if (!on) {
+            if (!p.optBoolean("on", true)) {
                 i.setAction("stop");
             } else {
                 i.putExtra("style", p.optInt("style", 0));
@@ -289,9 +407,8 @@ public class GfxActivity extends Activity {
                 String b64 = p.optString("png", "");
                 if (b64.startsWith("data:")) b64 = b64.substring(b64.indexOf(',') + 1);
                 if (!b64.isEmpty()) {
-                    try {
-                        i.putExtra("png", android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
-                    } catch (Throwable ignored) { }
+                    try { i.putExtra("png", android.util.Base64.decode(b64, android.util.Base64.DEFAULT)); }
+                    catch (Throwable ignored) { }
                 }
             }
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
@@ -301,10 +418,9 @@ public class GfxActivity extends Activity {
 
     private void firewall(String action) {
         try {
-            String act = action.toUpperCase(Locale.US);
             Intent i = new Intent();
             i.setClassName("com.sabir.firewall", "com.sabir.firewall.ControlActivity");
-            i.setAction(act);
+            i.setAction(action.toUpperCase(Locale.US));
             i.putExtra("key", FIREWALL_KEY);
             startActivity(i);
         } catch (Throwable ignored) { }
