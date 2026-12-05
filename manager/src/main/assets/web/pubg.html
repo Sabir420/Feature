@@ -394,12 +394,6 @@ html.light{--fl:42%}
     <div class="inner row" data-toggle="textview"><span data-i="sparkle"></span><div class="g1"><b style="font-size:17px">Safety Bypass</b><div class="sub">Enable or disable Safety Bypass feature</div></div><span class="sw" id="sw-textview"></span></div>
   </div>
 
-  <div class="qg">
-    <button class="quick" data-toggle="safe"><div class="ic" style="background:rgba(47,140,255,.25);color:#8cc4ff" data-i="shield"></div><b>Safe Mode</b><span>No harm</span><div class="ok" id="ok-safe">ON</div></button>
-    <button class="quick" data-toggle="fast"><div class="ic" style="background:rgba(138,61,255,.28);color:#c9a4ff" data-i="bolt"></div><b>Fast Mode</b><span>Smooth performance</span><div class="ok" id="ok-fast">ON</div></button>
-    <button class="quick" data-nav="gfx"><div class="ic" style="background:rgba(47,140,255,.25);color:#8cc4ff" data-i="gear"></div><b>Advanced</b><span>More features</span><div class="ch" data-i="chev"></div></button>
-    <button class="quick" data-ev="made_for_you"><div class="ic" style="background:rgba(255,61,150,.2);color:#ff5fb0" data-i="heart"></div><b>Made for you</b><span id="byName">By Sabir</span><div class="ch" data-i="chev"></div></button>
-  </div>
 
   <div class="box">
     <div class="row" style="margin-bottom:8px"><div class="sq" style="background:linear-gradient(135deg,var(--a1),var(--a2))" data-i="grid"></div><div class="g1"><h3>Features</h3><div class="sub"><span id="fOn">0</span> of 31 on</div></div></div>
@@ -712,8 +706,8 @@ function drawMods(){
   $("fOn").textContent=n;$("sOn").textContent=n+" / 31";
   $("homeFeat").scrollTop=yh;$("page").scrollTop=yp}
 function drawToggles(){
-  $("sw-textview").classList.toggle("on",T.textview);
-  ["safe","fast"].forEach(function(k){var e=$("ok-"+k);e.textContent=T[k]?"ON":"OFF";e.classList.toggle("off",!T[k])})}
+  var sw=$("sw-textview"); if(sw) sw.classList.toggle("on",T.textview);
+  ["safe","fast"].forEach(function(k){var e=$("ok-"+k);if(e){e.textContent=T[k]?"ON":"OFF";e.classList.toggle("off",!T[k])}})}
 function drawRam(){var has=ram.total>0,p=has?Math.round(ram.used/ram.total*100):0;
   $("rTot").textContent=has?ram.total+" MB":"—";$("rUsed").textContent=has?ram.used+" MB":"—";
   $("usedBar").style.width=p+"%";
