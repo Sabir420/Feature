@@ -139,18 +139,62 @@ public class GfxActivity extends Activity {
         try { return Build.ID.replace(".", "a"); } catch (Throwable t) { return "unknown"; }
     }
 
-    private void startDns(final String dns, final String name) {
+    /**
+     * DNS on/off. ip khali = OFF (service ko bina extra ke start karte hain, wo khud band ho jati hai
+     * aur VPN icon hat jata hai). Baaki Sketchware wale flow jaisa hi hai.
+     */
+    private void applyDns(final String dns, final String name) {
         ui.post(new Runnable() {
             @Override public void run() {
                 try {
-                    Intent i = new Intent(GfxActivity.this, DnsVpnService.class)
-                            .putExtra("dns", dns).putExtra("name", name);
-                    Intent prep = VpnService.prepare(GfxActivity.this);
-                    if (prep != null) { pendingVpn = i; startActivityForResult(prep, REQ_VPN); }
-                    else startService(i);
-                } catch (Throwable t) { toast("DNS start fail"); }
+                    if (dns == null || dns.isEmpty()) {
+                        // OFF: status reset + service ko stop karne ka signal
+                        DnsVpnService.status = "IDLE";
+                        DnsVpnService.statusMsg = "";
+                        startService(new Intent(GfxActivity.this, DnsVpnService.class));
+                        return;
+                    }
+                    final String nm = (name == null || name.isEmpty()) ? dns : name;
+                    DnsVpnService.status = "CONNECTING";
+                    DnsVpnService.statusMsg = "Permission check...";
+
+                    Intent si = new Intent(GfxActivity.this, DnsVpnService.class)
+                            .putExtra("dns", dns).putExtra("name", nm);
+
+                    Intent perm = VpnService.prepare(GfxActivity.this);
+                    if (perm == null) {
+                        startService(si);
+                    } else {
+                        pendingVpn = si;
+                        startActivityForResult(perm, REQ_VPN);
+                        waitVpnPermission(dns, nm);
+                    }
+                } catch (Throwable t) {
+                    DnsVpnService.status = "PROBLEM";
+                    DnsVpnService.statusMsg = "Error: " + t;
+                }
             }
         });
+    }
+
+    /** Permission dialog band hone ka intezaar, phir service start (Sketchware jaisa). */
+    private void waitVpnPermission(final String dns, final String name) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                for (int i = 0; i < 60; i++) {
+                    try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+                    try {
+                        if (VpnService.prepare(GfxActivity.this) == null) {
+                            startService(new Intent(GfxActivity.this, DnsVpnService.class)
+                                    .putExtra("dns", dns).putExtra("name", name));
+                            return;
+                        }
+                    } catch (Throwable ignored) { }
+                }
+                DnsVpnService.status = "PROBLEM";
+                DnsVpnService.statusMsg = "Permission nahi mili. Apply dabao aur Allow karo.";
+            }
+        }).start();
     }
 
     @Override
@@ -501,12 +545,9 @@ public class GfxActivity extends Activity {
             catch (Throwable t) { p = new JSONObject(); }
 
             if ("dns_apply".equals(name)) {
-                String dns = p.optString("ip", p.optString("dns", ""));
-                String nm = p.optString("name", dns);
-                if (!dns.isEmpty()) startDns(dns, nm);
+                applyDns(p.optString("ip", p.optString("dns", "")), p.optString("name", ""));
             } else if ("dns_stop".equals(name) || "dns_off".equals(name)) {
-                try { startService(new Intent(GfxActivity.this, DnsVpnService.class).putExtra("dns", "")); }
-                catch (Throwable ignored) { }
+                applyDns("", "");
             } else if ("crosshair".equals(name)) {
                 startCrosshair(p);
             } else if ("crosshair_move".equals(name)) {
