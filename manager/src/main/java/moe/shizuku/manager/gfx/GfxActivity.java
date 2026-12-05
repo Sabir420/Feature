@@ -28,6 +28,12 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import moe.shizuku.manager.ShizukuSettings;
+import moe.shizuku.manager.adb.AdbInvalidPairingCodeException;
+import moe.shizuku.manager.adb.AdbKey;
+import moe.shizuku.manager.adb.AdbPairingClient;
+import moe.shizuku.manager.adb.PreferenceAdbKeyStore;
+
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.util.Locale;
@@ -44,6 +50,9 @@ public class GfxActivity extends Activity {
     private WebView wv;
     private boolean appLoaded = false;
     private long lastLoginCall = 0;
+
+    private static volatile boolean pairBusy = false;
+    private static volatile String pairResult = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Intent pendingVpn;
 
@@ -192,6 +201,59 @@ public class GfxActivity extends Activity {
                     } catch (Throwable ignored) { }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public String pair(final String code, final String portStr) {
+            final String c = code == null ? "" : code.trim();
+            if (!c.matches("\\d{6}")) return "BAD_CODE";
+            int port;
+            try { port = Integer.parseInt(portStr == null ? "" : portStr.trim()); }
+            catch (Throwable t) { return "BAD_PORT"; }
+            if (port < 1 || port > 65535) return "BAD_PORT";
+            if (pairBusy) return "BUSY";
+            pairBusy = true;
+            pairResult = "";
+            final int p = port;
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        AdbKey key = new AdbKey(new PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku");
+                        String last = "";
+                        for (String h : new String[]{"127.0.0.1", "localhost"}) {
+                            AdbPairingClient client = null;
+                            try {
+                                client = new AdbPairingClient(h, p, c, key);
+                                boolean ok = client.start();
+                                pairResult = ok ? "OK" : "ERR: pairing failed";
+                                if (ok) getSharedPreferences("web", MODE_PRIVATE).edit().putBoolean("paired", true).apply();
+                                return;
+                            } catch (Throwable t2) {
+                                if (t2 instanceof AdbInvalidPairingCodeException) { pairResult = "ERR: galat pairing code"; return; }
+                                last = t2.getClass().getSimpleName();
+                            } finally {
+                                try { if (client != null) client.close(); } catch (Throwable ignored) { }
+                            }
+                        }
+                        pairResult = "ERR: pairing port tak nahi pahuncha (" + last + ")";
+                    } catch (Throwable t) {
+                        pairResult = "ERR: " + t;
+                    } finally {
+                        pairBusy = false;
+                    }
+                }
+            }).start();
+            return "WORKING";
+        }
+
+        @JavascriptInterface
+        public String getPair() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("busy", pairBusy);
+                o.put("result", pairResult);
+            } catch (Throwable ignored) { }
+            return o.toString();
         }
 
         @JavascriptInterface

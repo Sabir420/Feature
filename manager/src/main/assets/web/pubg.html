@@ -421,6 +421,14 @@ html.light{--fl:42%}
     <button class="btn" id="brStart">Start bridge</button>
     <button class="btn ghost" onclick="try{Android.openBridge()}catch(e){}">Pair / Bridge settings</button>
   </div>
+  <div class="box">
+    <div class="grp">Pair wireless debugging</div>
+    <div class="sub" style="margin-bottom:8px">Settings → Developer options → Wireless debugging → "Pair device with pairing code" kholo, wahan jo port aur code dikhe wo yahan dalo.</div>
+    <input id="pPort" inputmode="numeric" placeholder="Pairing port (e.g. 38451)" style="width:100%;padding:13px;border-radius:10px;border:1px solid rgba(120,150,255,.45);background:rgba(10,16,38,.9);color:#e8ecff;font-size:14px;margin-bottom:8px;outline:0">
+    <input id="pCode" inputmode="numeric" placeholder="6-digit pairing code" style="width:100%;padding:13px;border-radius:10px;border:1px solid rgba(120,150,255,.45);background:rgba(10,16,38,.9);color:#e8ecff;font-size:14px;margin-bottom:10px;outline:0">
+    <button class="btn" id="pBtn">Pair</button>
+    <div class="sub" id="pMsg" style="margin-top:8px"></div>
+  </div>
   <div class="box"><div class="sub">Shell commands (unzip, copy, chmod) isi bridge se chalte hain. Pairing ek baar karni hoti hai.</div></div>
 </section>
 
@@ -684,7 +692,6 @@ function pollRemote(){
 
 var hf=-1;
 function tile(f){
-  if(HIDDEN[f[0]]) return "";  // server se OFF => ye feature UI mein hi nahi dikhega
   var n=parseInt(f[0].slice(1),10),h=Math.round(((n-1)*137.508)%360);
 return '<button class="ft'+(S[f[0]]?' on':'')+'" data-f="'+f[0]+'" style="--h:'+h+'"><div class="g1"><b>'+ea(f[2])+'</b><span class="d">'+ea(f[3])+'</span></div><span class="sw"></span></button>'}
 function cat(c,head){var t="";F.forEach(function(f){if(f[1]===c)t+=tile(f)});
@@ -1042,6 +1049,29 @@ document.addEventListener("click",function(e){
     }catch(e){ st.textContent="—"; }
   }
   if(b) b.onclick=function(){ try{ Android.startBridge(); }catch(e){} setTimeout(tick,1200); };
+  var pb=document.getElementById("pBtn");
+  if(pb) pb.onclick=function(){
+    var m=document.getElementById("pMsg");
+    var pr=document.getElementById("pPort").value.trim();
+    var cd=document.getElementById("pCode").value.trim();
+    try{
+      var r=Android.pair(cd,pr);
+      if(r==="BAD_CODE"){m.textContent="6 digit ka pairing code dalo";return}
+      if(r==="BAD_PORT"){m.textContent="port galat hai";return}
+      if(r==="BUSY"){m.textContent="pairing chal rahi hai, ruko...";return}
+      m.textContent="Pairing...";
+      var t=setInterval(function(){
+        try{
+          var o=JSON.parse(Android.getPair());
+          if(!o.busy){
+            clearInterval(t);
+            if(o.result==="OK"){ m.textContent="Paired ✓  ab Start bridge dabao"; m.style.color="#19e6a0"; tick(); }
+            else { m.textContent=o.result; m.style.color="#ff8080"; }
+          }
+        }catch(e){}
+      },1000);
+    }catch(e){ m.textContent="Pair fail"; }
+  };
   tick(); setInterval(tick,2000);
 })();
 </script>
