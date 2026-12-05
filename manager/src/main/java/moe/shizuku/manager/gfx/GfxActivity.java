@@ -195,6 +195,37 @@ public class GfxActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getBridge() {
+            JSONObject o = new JSONObject();
+            try {
+                boolean run = false;
+                int ver = 0;
+                try {
+                    run = rikka.shizuku.Shizuku.pingBinder();
+                    if (run) ver = rikka.shizuku.Shizuku.getVersion();
+                } catch (Throwable ignored) { }
+                o.put("running", run);
+                o.put("version", ver);
+                o.put("paired", getSharedPreferences("web", MODE_PRIVATE).getBoolean("paired", false));
+            } catch (Throwable ignored) { }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public void startBridge() {
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent i = new Intent(GfxActivity.this,
+                                moe.shizuku.manager.web.BridgeControlActivity.class);
+                        i.setAction("BRIDGE_START");
+                        startActivity(i);
+                    } catch (Throwable t) { toast("Bridge start fail"); }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void openBridge() {
             ui.post(new Runnable() {
                 @Override public void run() {
@@ -237,20 +268,65 @@ public class GfxActivity extends Activity {
                 o.put("brand", Build.BRAND);
                 o.put("model", Build.MODEL);
                 o.put("android", Build.VERSION.RELEASE);
-                o.put("api", String.valueOf(Build.VERSION.SDK_INT));
+                o.put("api", Build.VERSION.SDK_INT);
                 o.put("arch", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "");
-                o.put("cores", String.valueOf(Runtime.getRuntime().availableProcessors()));
-                o.put("dpi", String.valueOf(getResources().getDisplayMetrics().densityDpi));
-                o.put("res", getResources().getDisplayMetrics().widthPixels + "x"
-                        + getResources().getDisplayMetrics().heightPixels);
+                o.put("processor", Build.HARDWARE);
+                o.put("cores", Runtime.getRuntime().availableProcessors());
+
+                // RAM (MB) — UI "Total Ram" / "Used Ram" / ring yahi se bharta hai
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                long rt = mi.totalMem / 1048576L;
+                o.put("ramTotal", rt);
+                o.put("ramUsed", rt - (mi.availMem / 1048576L));
+
+                // battery
+                Intent bat = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (bat != null) {
+                    int level = bat.getIntExtra("level", -1);
+                    int scale = bat.getIntExtra("scale", 100);
+                    if (level >= 0 && scale > 0) o.put("percent", level * 100 / scale);
+                    o.put("temp", bat.getIntExtra("temperature", 0) / 10.0);
+                    o.put("health", bat.getIntExtra("health", 1));
+                    o.put("status", bat.getIntExtra("status", 1));
+                    o.put("voltage", bat.getIntExtra("voltage", 0));
+                }
+
+                // storage (MB)
+                StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
+                o.put("storTotal", sf.getTotalBytes() / 1048576L);
+                o.put("storFree", sf.getAvailableBytes() / 1048576L);
+
+                // display
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                o.put("res", dm.widthPixels + " x " + dm.heightPixels);
+                o.put("dpi", dm.densityDpi);
+                try { o.put("refresh", getWindowManager().getDefaultDisplay().getRefreshRate()); }
+                catch (Throwable ignored) { }
+
+                // root
+                boolean root = false;
+                String[] su = {"/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su"};
+                for (String sp : su) { if (new java.io.File(sp).exists()) root = true; }
+                o.put("root", root);
+
+                // network
                 try {
-                    StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
-                    long total = sf.getBlockCountLong() * sf.getBlockSizeLong();
-                    long free = sf.getAvailableBlocksLong() * sf.getBlockSizeLong();
-                    o.put("storTotal", String.valueOf(total / (1024L * 1024L * 1024L)));
-                    o.put("storFree", String.valueOf(free / (1024L * 1024L * 1024L)));
+                    android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                    android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+                    boolean wifi = ni != null && ni.isConnected() && ni.getType() == android.net.ConnectivityManager.TYPE_WIFI;
+                    o.put("net", (ni == null || !ni.isConnected()) ? "No connection" : (wifi ? "Wi-Fi" : "Mobile data"));
+                    o.put("wifi", wifi);
+                    if (wifi) {
+                        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                        android.net.wifi.WifiInfo wi = wm.getConnectionInfo();
+                        int ip = wi.getIpAddress();
+                        o.put("ip", (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + "." + ((ip >> 24) & 0xff));
+                        o.put("freq", wi.getFrequency());
+                        o.put("speed", wi.getLinkSpeed());
+                    }
                 } catch (Throwable ignored) { }
-                o.put("root", "false");
             } catch (Throwable ignored) { }
             return o.toString();
         }

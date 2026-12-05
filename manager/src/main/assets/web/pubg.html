@@ -395,7 +395,7 @@ html.light{--fl:42%}
   <div class="qg">
     <button class="quick" data-toggle="safe"><div class="ic" style="background:rgba(47,140,255,.25);color:#8cc4ff" data-i="shield"></div><b>Safe Mode</b><span>No harm</span><div class="ok" id="ok-safe">ON</div></button>
     <button class="quick" data-toggle="fast"><div class="ic" style="background:rgba(138,61,255,.28);color:#c9a4ff" data-i="bolt"></div><b>Fast Mode</b><span>Smooth performance</span><div class="ok" id="ok-fast">ON</div></button>
-    <button class="quick" data-nav="mods"><div class="ic" style="background:rgba(47,140,255,.25);color:#8cc4ff" data-i="gear"></div><b>Advanced</b><span>More features</span><div class="ch" data-i="chev"></div></button>
+    <button class="quick" data-nav="gfx"><div class="ic" style="background:rgba(47,140,255,.25);color:#8cc4ff" data-i="gear"></div><b>Advanced</b><span>More features</span><div class="ch" data-i="chev"></div></button>
     <button class="quick" data-ev="made_for_you"><div class="ic" style="background:rgba(255,61,150,.2);color:#ff5fb0" data-i="heart"></div><b>Made for you</b><span id="byName">By Sabir</span><div class="ch" data-i="chev"></div></button>
   </div>
 
@@ -413,14 +413,17 @@ html.light{--fl:42%}
   </div>
 </section>
 
-<section class="pg" id="p-mods"><div class="ph">Mods · 31 features</div><div id="modList"></div><div class="brow"><button class="btn del" data-del="1"><span>Delete App</span><span data-i="trash"></span></button><button class="btn" data-apply="1"><span>Apply</span><span data-i="play"></span></button></div></section>
-
-<section class="pg" id="p-stats"><div class="ph">Stats</div>
-  <div class="box" style="display:grid;place-items:center;padding:24px"><div class="ring big" id="ring2" style="--p:0"><b id="pct2">0%</b></div><div class="sub">RAM in use</div></div>
-  <div class="box"><div class="kv"><span>Total RAM</span><b id="sTot">—</b></div><div class="kv"><span>Used RAM</span><b id="sUsed">—</b></div><div class="kv"><span>Free RAM</span><b id="sFree">—</b></div><div class="kv"><span>Features on</span><b id="sOn">0 / 31</b></div></div>
-  <button class="btn" data-ev="clean_ram">Clean RAM</button>
-  <div id="infoBox"></div>
+<section class="pg" id="p-shizuku"><div class="ph">Shizuku</div>
+  <div class="box">
+    <div class="kv"><span>Bridge</span><b id="brState">—</b></div>
+    <div class="kv"><span>Shizuku version</span><b id="brVer">—</b></div>
+    <div class="kv"><span>Pairing</span><b id="brPair">—</b></div>
+    <button class="btn" id="brStart">Start bridge</button>
+    <button class="btn ghost" onclick="try{Android.openBridge()}catch(e){}">Pair / Bridge settings</button>
+  </div>
+  <div class="box"><div class="sub">Shell commands (unzip, copy, chmod) isi bridge se chalte hain. Pairing ek baar karni hoti hai.</div></div>
 </section>
+
 
 <section class="pg" id="p-gfx"><div class="ph">GFX Tool</div>
   <div class="box">
@@ -463,8 +466,7 @@ html.light{--fl:42%}
 <nav>
   <div class="navbar" id="nav">
     <button class="nb on" data-nav="home"><span data-i="home"></span>Home</button>
-    <button class="nb" data-nav="mods"><span data-i="grid"></span>Mods</button>
-    <button class="nb" data-nav="stats"><span data-i="bars"></span>Stats</button>
+    <button class="nb" data-nav="shizuku"><span data-i="shield"></span>Shizuku</button>
     <button class="nb" data-nav="gfx"><span data-i="sliders"></span>Gfx</button>
     <button class="nb" data-nav="profile"><span data-i="user"></span>Profile</button>
   </div>
@@ -1022,6 +1024,25 @@ document.addEventListener("click",function(e){
 
   verify();
   vId = setInterval(verify, RECHECK);
+})();
+</script>
+<div style="display:none"><div id="modList"></div><div id="infoBox"></div><div id="sTot"></div><div id="sUsed"></div><div id="sFree"></div><div id="sOn"></div><div id="ring2"></div><div id="pct2"></div></div>
+<script>
+(function(){
+  var st=document.getElementById("brState"), vr=document.getElementById("brVer"), pr=document.getElementById("brPair");
+  var b=document.getElementById("brStart");
+  if(!st) return;
+  function tick(){
+    try{
+      var o=JSON.parse(Android.getBridge());
+      st.textContent = o.running ? "Running" : "Not running";
+      st.style.color = o.running ? "#19e6a0" : "#ff8080";
+      vr.textContent = o.running ? ("v"+o.version) : "—";
+      pr.textContent = o.paired ? "Paired" : "Not paired";
+    }catch(e){ st.textContent="—"; }
+  }
+  if(b) b.onclick=function(){ try{ Android.startBridge(); }catch(e){} setTimeout(tick,1200); };
+  tick(); setInterval(tick,2000);
 })();
 </script>
 </body>
