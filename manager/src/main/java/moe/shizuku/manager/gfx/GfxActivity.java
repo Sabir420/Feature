@@ -15,9 +15,12 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.util.Log;
 import android.provider.Settings;
 import android.view.View;
+import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -40,6 +43,7 @@ public class GfxActivity extends Activity {
 
     private WebView wv;
     private boolean appLoaded = false;
+    private long lastLoginCall = 0;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Intent pendingVpn;
 
@@ -70,6 +74,33 @@ public class GfxActivity extends Activity {
                     catch (Throwable ignored) { }
                 }
                 return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                Log.i("GFXJS", "loaded: " + url);
+                // page khali hai to user ko batao
+                v.evaluateJavascript("(document.body?document.body.innerText.length:0)", value -> {
+                    try {
+                        if (value != null && (value.equals("0") || value.equals("\"0\""))) {
+                            Log.w("GFXJS", "blank page: " + url);
+                        }
+                    } catch (Throwable ignored) { }
+                });
+            }
+
+            @Override
+            public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
+                Log.e("GFXJS", "error " + code + " " + desc + " @ " + failingUrl);
+                toast("Page load error: " + desc);
+            }
+        });
+
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i("GFXJS", m.message() + " (" + m.lineNumber() + ")");
+                return true;
             }
         });
 
@@ -267,6 +298,14 @@ public class GfxActivity extends Activity {
 
         @JavascriptInterface
         public void goToLogin() {
+            // pubg.html license fail hone par baar-baar toLogin bhejta hai ->
+            // pehli baar session clear karo, warna login page khud login kar ke
+            // wapas pubg kholta rehta hai (blank/flash loop).
+            long now = System.currentTimeMillis();
+            if (now - lastLoginCall < 8000) {
+                try { wv.evaluateJavascript("try{localStorage.removeItem('sp_key');localStorage.removeItem('sp_expiry');localStorage.removeItem('sp_mod');}catch(e){}", null); } catch (Throwable ignored) { }
+            }
+            lastLoginCall = now;
             appLoaded = false;
             open("login_ui.html");
         }
