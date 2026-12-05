@@ -1,6 +1,7 @@
 package moe.shizuku.manager.gfx;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -14,6 +15,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.provider.Settings;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -144,6 +146,36 @@ public class GfxActivity extends Activity {
         public String getSerial() { return serial(); }
 
         @JavascriptInterface
+        public boolean hasOverlay() {
+            try { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(GfxActivity.this); }
+            catch (Throwable t) { return false; }
+        }
+
+        @JavascriptInterface
+        public void requestOverlay() {
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Throwable ignored) { }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openBridge() {
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        startActivity(new Intent(GfxActivity.this,
+                                moe.shizuku.manager.web.WebHomeActivity.class));
+                    } catch (Throwable t) { toast("Bridge screen open nahi hua"); }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String getClipboard() {
             try {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -155,18 +187,16 @@ public class GfxActivity extends Activity {
 
         @JavascriptInterface
         public String getRam() {
-            long total = 0, avail = 0;
+            // MB me: "total,used" (UI "MB" likhta hai)
             try {
-                BufferedReader r = new BufferedReader(new FileReader("/proc/meminfo"));
-                String l;
-                while ((l = r.readLine()) != null) {
-                    if (l.startsWith("MemTotal:")) total = parseKb(l);
-                    else if (l.startsWith("MemAvailable:")) { avail = parseKb(l); break; }
-                }
-                r.close();
-            } catch (Throwable ignored) { }
-            if (total <= 0) return "";
-            return String.format(Locale.US, "%.1f,%.1f", total / 1048576.0, (total - avail) / 1048576.0);
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                long total = mi.totalMem / (1024L * 1024L);
+                long used = total - (mi.availMem / (1024L * 1024L));
+                if (total <= 0) return "";
+                return total + "," + used;
+            } catch (Throwable t) { return ""; }
         }
 
         @JavascriptInterface
@@ -297,25 +327,44 @@ public class GfxActivity extends Activity {
         }
     }
 
-    private void startCrosshair(JSONObject p) {
-        try {
-            Intent i = new Intent(this, CrosshairService.class);
-            if (!p.optBoolean("on", true)) {
-                i.setAction("stop");
-            } else {
-                i.putExtra("style", p.optInt("style", 0));
-                i.putExtra("color", p.optInt("color", 0xFF00FF00));
-                i.putExtra("size", p.optInt("size", 40));
-                String b64 = p.optString("png", "");
-                if (b64.startsWith("data:")) b64 = b64.substring(b64.indexOf(',') + 1);
-                if (!b64.isEmpty()) {
-                    try { i.putExtra("png", android.util.Base64.decode(b64, android.util.Base64.DEFAULT)); }
-                    catch (Throwable ignored) { }
-                }
+    private void startCrosshair(final JSONObject p) {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    final boolean on = p.optBoolean("on", true);
+
+                    // overlay permission zaroori hai (warna crosshair dikhega nahi)
+                    if (on && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(GfxActivity.this)) {
+                        toast("'Display over other apps' permission do");
+                        try {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:" + getPackageName())));
+                        } catch (Throwable ignored) { }
+                        return;
+                    }
+
+                    Intent i = new Intent(GfxActivity.this, CrosshairService.class);
+                    if (!on) {
+                        i.setAction("stop");
+                    } else {
+                        int color = 0xFF00FF00;
+                        try { color = Color.parseColor(p.optString("color", "#00ff00")); }
+                        catch (Throwable ignored) { }
+                        i.putExtra("style", p.optInt("style", 0));
+                        i.putExtra("color", color);
+                        i.putExtra("size", p.optInt("size", 48));
+                        String b64 = p.optString("png", "");
+                        if (b64.startsWith("data:")) b64 = b64.substring(b64.indexOf(',') + 1);
+                        if (!b64.isEmpty()) {
+                            try { i.putExtra("png", android.util.Base64.decode(b64, android.util.Base64.DEFAULT)); }
+                            catch (Throwable ignored) { }
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                    else startService(i);
+                } catch (Throwable t) { toast("Crosshair start fail"); }
             }
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-            else startService(i);
-        } catch (Throwable t) { toast("Crosshair start fail"); }
+        });
     }
 
     private void firewall(String action) {
