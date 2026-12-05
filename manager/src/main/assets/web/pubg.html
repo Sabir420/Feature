@@ -351,6 +351,8 @@ html.light{--fl:42%}
 </symbol></defs></svg>
 <div class="app">
 <div class="page" id="page">
+<div style="display:none"><div id="modList"></div><div id="infoBox"></div><div id="sTot"></div><div id="sUsed"></div><div id="sFree"></div><div id="sOn"></div><div id="ring2"></div><div id="pct2"></div></div>
+
 
 <section class="pg on" id="p-home">
   <div class="hero">
@@ -422,11 +424,13 @@ html.light{--fl:42%}
     <button class="btn ghost" onclick="try{Android.openBridge()}catch(e){}">Pair / Bridge settings</button>
   </div>
   <div class="box">
-    <div class="grp">Pair wireless debugging</div>
-    <div class="sub" style="margin-bottom:8px">Settings → Developer options → Wireless debugging → "Pair device with pairing code" kholo, wahan jo port aur code dikhe wo yahan dalo.</div>
-    <input id="pPort" inputmode="numeric" placeholder="Pairing port (e.g. 38451)" style="width:100%;padding:13px;border-radius:10px;border:1px solid rgba(120,150,255,.45);background:rgba(10,16,38,.9);color:#e8ecff;font-size:14px;margin-bottom:8px;outline:0">
-    <input id="pCode" inputmode="numeric" placeholder="6-digit pairing code" style="width:100%;padding:13px;border-radius:10px;border:1px solid rgba(120,150,255,.45);background:rgba(10,16,38,.9);color:#e8ecff;font-size:14px;margin-bottom:10px;outline:0">
-    <button class="btn" id="pBtn">Pair</button>
+    <div class="grp">Pair this phone</div>
+    <div class="sub" style="line-height:1.55">
+      1. <b>Pair now</b> dabao.<br>
+      2. Wireless debugging me <b>Pair device with pairing code</b> kholo.<br>
+      3. Notification pull down karo, <b>Enter pairing code</b> par tap karo aur 6 digit code dalo.
+    </div>
+    <button class="btn" id="pBtn" style="margin-top:12px">Pair now</button>
     <div class="sub" id="pMsg" style="margin-top:8px"></div>
   </div>
   <div class="box"><div class="sub">Shell commands (unzip, copy, chmod) isi bridge se chalte hain. Pairing ek baar karni hoti hai.</div></div>
@@ -1033,7 +1037,6 @@ document.addEventListener("click",function(e){
   vId = setInterval(verify, RECHECK);
 })();
 </script>
-<div style="display:none"><div id="modList"></div><div id="infoBox"></div><div id="sTot"></div><div id="sUsed"></div><div id="sFree"></div><div id="sOn"></div><div id="ring2"></div><div id="pct2"></div></div>
 <script>
 (function(){
   var st=document.getElementById("brState"), vr=document.getElementById("brVer"), pr=document.getElementById("brPair");
@@ -1052,25 +1055,8 @@ document.addEventListener("click",function(e){
   var pb=document.getElementById("pBtn");
   if(pb) pb.onclick=function(){
     var m=document.getElementById("pMsg");
-    var pr=document.getElementById("pPort").value.trim();
-    var cd=document.getElementById("pCode").value.trim();
-    try{
-      var r=Android.pair(cd,pr);
-      if(r==="BAD_CODE"){m.textContent="6 digit ka pairing code dalo";return}
-      if(r==="BAD_PORT"){m.textContent="port galat hai";return}
-      if(r==="BUSY"){m.textContent="pairing chal rahi hai, ruko...";return}
-      m.textContent="Pairing...";
-      var t=setInterval(function(){
-        try{
-          var o=JSON.parse(Android.getPair());
-          if(!o.busy){
-            clearInterval(t);
-            if(o.result==="OK"){ m.textContent="Paired ✓  ab Start bridge dabao"; m.style.color="#19e6a0"; tick(); }
-            else { m.textContent=o.result; m.style.color="#ff8080"; }
-          }
-        }catch(e){}
-      },1000);
-    }catch(e){ m.textContent="Pair fail"; }
+    try{ Android.pairNotify(); m.style.color="#9aa4d6"; m.textContent="Notification me 'Enter pairing code' dabao"; }
+    catch(e){ m.textContent="Pair notification fail"; }
   };
   tick(); setInterval(tick,2000);
 })();

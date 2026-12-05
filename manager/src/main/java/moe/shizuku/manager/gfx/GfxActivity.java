@@ -204,6 +204,22 @@ public class GfxActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void pairNotify() {
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 33
+                                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 91);
+                        }
+                        moe.shizuku.manager.web.PairBridge.showNotification(GfxActivity.this);
+                    } catch (Throwable t) { toast("Pair notification fail"); }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String pair(final String code, final String portStr) {
             final String c = code == null ? "" : code.trim();
             if (!c.matches("\\d{6}")) return "BAD_CODE";
@@ -268,7 +284,7 @@ public class GfxActivity extends Activity {
                 } catch (Throwable ignored) { }
                 o.put("running", run);
                 o.put("version", ver);
-                o.put("paired", getSharedPreferences("web", MODE_PRIVATE).getBoolean("paired", false));
+                o.put("paired", moe.shizuku.manager.web.PairBridge.isPaired(GfxActivity.this));
             } catch (Throwable ignored) { }
             return o.toString();
         }
