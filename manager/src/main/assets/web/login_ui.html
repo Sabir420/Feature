@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sabir Pro Gfx Tool</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{height:100%;background:#04060f;color:#e8ecff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+body{background:radial-gradient(600px 400px at 50% 0,rgba(47,140,255,.18),transparent 70%),radial-gradient(600px 400px at 10% 90%,rgba(138,61,255,.14),transparent 70%),#04060f;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px}
+.logo{width:46vw;max-width:230px;height:auto;margin-bottom:26px;filter:drop-shadow(0 0 18px rgba(47,140,255,.35))}
+.card{width:100%;max-width:430px;border:1px solid rgba(80,110,255,.35);border-radius:14px;padding:18px 16px 20px;background:rgba(12,18,42,.72);box-shadow:0 0 0 1px rgba(255,255,255,.02) inset,0 12px 30px rgba(0,0,0,.45)}
+.title{text-align:center;font-size:14px;letter-spacing:.5px;color:#6ea8ff;margin-bottom:14px}
+.field{display:flex;align-items:center;gap:10px;border:1px solid rgba(120,150,255,.45);border-radius:10px;padding:12px 12px;background:rgba(6,10,26,.9)}
+.field input{flex:1;background:transparent;border:0;outline:0;color:#e8ecff;font-size:15px;letter-spacing:.6px}
+.field input::placeholder{color:#7d88b8}
+.icon{width:20px;height:20px;stroke:#9aa4d6;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.paste{cursor:pointer;padding:2px}
+.btns{display:flex;gap:12px;margin-top:16px}
+.btn{flex:1;padding:14px 10px;border-radius:10px;border:1px solid rgba(120,150,255,.45);background:rgba(10,16,38,.9);color:#dfe6ff;font-size:15px;cursor:pointer}
+.btn.primary{border-color:#2f8cff;background:linear-gradient(180deg,rgba(47,140,255,.28),rgba(47,140,255,.10));color:#fff}
+.btn:active{transform:scale(.985)}
+.msg{min-height:20px;margin-top:14px;text-align:center;font-size:13px;color:#ff8080}
+.msg.ok{color:#19e6a0}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.25);border-top-color:#2f8cff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.foot{margin-top:18px;font-size:11px;color:#5b6690;text-align:center}
+</style>
+</head>
+<body>
+
+<img class="logo" src="logo.png" alt="Sabir Pro Gfx Tool">
+
+<div class="card">
+  <div class="title">- Enter Your License Key -</div>
+
+  <div class="field">
+    <svg class="icon" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v3M20 12v2"/></svg>
+    <input id="key" type="text" placeholder="Enter Key" autocomplete="off" spellcheck="false">
+    <svg class="icon paste" id="paste" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 4h6v3H9z"/></svg>
+  </div>
+
+  <div class="btns">
+    <button class="btn primary" id="loginBtn">Login</button>
+    <button class="btn" id="freeBtn">Free Key</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="foot">Sabir Pro Gfx Tool &middot; Advance</div>
+
+<script>
+var LOGIN_URL = "https://sabirmaster.site/connect";
+var TOKEN = "Vm8Lk7Uj2JmsjCPVPVjrLa7zgfx3uz9E";
+var FREE_URL = "https://t.me/+nXep_90WtNM2MzU1";
+
+var keyEl = document.getElementById("key");
+var msgEl = document.getElementById("msg");
+
+function say(t, ok) {
+  msgEl.textContent = t || "";
+  msgEl.className = "msg" + (ok ? " ok" : "");
+}
+
+function prettyDate(d) {
+  if (!d) return "";
+  return String(d).replace(/-01-/, "-JAN-").replace(/-02-/, "-FEB-").replace(/-03-/, "-MAR-")
+    .replace(/-04-/, "-APR-").replace(/-05-/, "-MAY-").replace(/-06-/, "-JUN-")
+    .replace(/-07-/, "-JUL-").replace(/-08-/, "-AUG-").replace(/-09-/, "-SEP-")
+    .replace(/-10-/, "-OCT-").replace(/-11-/, "-NOV-").replace(/-12-/, "-DEC-");
+}
+
+function clearSession() {
+  try {
+    localStorage.removeItem("sp_key");
+    localStorage.removeItem("sp_expiry");
+    localStorage.removeItem("sp_mod");
+  } catch (e) {}
+}
+
+function isExpired(s) {
+  try { return new Date() >= new Date(String(s).replace(" ", "T")); }
+  catch (e) { return true; }
+}
+
+function serial() {
+  try { return Android.getSerial(); } catch (e) { return "unknown"; }
+}
+
+function fetchWithTimeout(url, opt, ms) {
+  return Promise.race([
+    fetch(url, opt),
+    new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, ms); })
+  ]);
+}
+
+async function doLogin() {
+  var key = (keyEl.value || "").trim();
+  if (!key) { say("Pehle licence key dalo"); return; }
+
+  say("Checking...");
+  try {
+    var body = new URLSearchParams();
+    body.append("game", "PUBG");
+    body.append("user_key", key);
+    body.append("serial", serial());
+    body.append("token", TOKEN);
+
+    var res = await fetchWithTimeout(LOGIN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    }, 12000);
+
+    var text = await res.text();
+    var json;
+    try { json = JSON.parse(text); }
+    catch (e) { say("Server error!"); return; }
+
+    if (json.status === true) {
+      var expiry = json.data.EXP || json.data.exdate || json.data.expired_date || "";
+      var modname = json.data.modname || "";
+      if (!expiry || isExpired(expiry)) {
+        clearSession();
+        say("Key already expired!");
+        return;
+      }
+      try {
+        localStorage.setItem("sp_key", key);
+        localStorage.setItem("sp_expiry", expiry);
+        localStorage.setItem("sp_mod", modname);
+      } catch (e) {}
+      say("Login success", true);
+      try { Android.showKeyInfo(key, prettyDate(expiry)); } catch (e) {}
+      try { Android.onLoginResult("success", key, expiry, modname); } catch (e) {}
+    } else {
+      clearSession();
+      say(json.reason || "Invalid licence key");
+    }
+  } catch (e) {
+    if (e && e.message === "timeout") say("Server timeout. Try again!");
+    else say("Network error: " + (e && e.message ? e.message : e));
+  }
+}
+
+function autoSession() {
+  try {
+    var k = localStorage.getItem("sp_key") || "";
+    var x = localStorage.getItem("sp_expiry") || "";
+    var m = localStorage.getItem("sp_mod") || "";
+    if (k && x && !isExpired(x)) {
+      say("Welcome back", true);
+      try { Android.showKeyInfo(k, prettyDate(x)); } catch (e) {}
+      try { Android.onLoginResult("success", k, x, m); } catch (e) {}
+    } else if (k && x) {
+      clearSession();
+    }
+  } catch (e) {}
+}
+
+document.getElementById("loginBtn").onclick = doLogin;
+keyEl.addEventListener("keydown", function (e) { if (e.key === "Enter") doLogin(); });
+
+document.getElementById("paste").onclick = function () {
+  try {
+    var t = Android.getClipboard();
+    if (t) { keyEl.value = t.trim(); say("Pasted", true); }
+    else say("Clipboard khali hai");
+  } catch (e) { say("Paste fail"); }
+};
+
+document.getElementById("freeBtn").onclick = function () {
+  try { Android.openUrl(FREE_URL); } catch (e) {}
+};
+
+autoSession();
+</script>
+</body>
+</html>

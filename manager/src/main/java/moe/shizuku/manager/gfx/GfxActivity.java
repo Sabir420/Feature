@@ -14,19 +14,11 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
-import android.text.InputType;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -37,20 +29,14 @@ import java.util.Locale;
 
 /**
  * Gfx tool ka main screen.
- * - login.html (assets) sirf LOGIC hai, usme UI nahi hoti -> wo ek chhote chhupe WebView me chalti hai.
- * - Login screen native hai (EditText + LOGIN button), bilkul purane Sketchware app jaisa.
- * - Login success hone par pubg.html wale bade WebView me app khul jata hai.
+ * login_ui.html = login screen (design + server check), pubg.html = poora gfx UI.
+ * file:// se https par fetch chalti hai, isliye AllowUniversalAccessFromFileURLs on hai.
  */
 public class GfxActivity extends Activity {
 
     private static final int REQ_VPN = 1001;
 
-    private WebView wv;          // bada WebView (pubg.html)
-    private WebView loginWv;     // chhupa WebView (login.html logic)
-    private LinearLayout loginBox;
-    private EditText keyInput;
-    private TextView statusText;
-
+    private WebView wv;
     private boolean appLoaded = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Intent pendingVpn;
@@ -58,27 +44,22 @@ public class GfxActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        buildUi();
-        loginWv.loadUrl("file:///android_asset/web/login.html");
-    }
 
-    private void buildUi() {
-        float d = getResources().getDisplayMetrics().density;
-        int pad = (int) (22 * d);
-
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#050818"));
-
-        // bada WebView — app
         wv = new WebView(this);
-        wv.setBackgroundColor(Color.parseColor("#050818"));
+        wv.setBackgroundColor(Color.parseColor("#04060f"));
+
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
@@ -89,110 +70,16 @@ public class GfxActivity extends Activity {
                 return false;
             }
         });
+
         wv.addJavascriptInterface(new Api(), "Android");
-        wv.setVisibility(View.GONE);
-        root.addView(wv, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // chhupa WebView — sirf login logic
-        loginWv = new WebView(this);
-        WebSettings ls = loginWv.getSettings();
-        ls.setJavaScriptEnabled(true);
-        ls.setDomStorageEnabled(true);
-        ls.setAllowFileAccess(true);
-        ls.setAllowContentAccess(true);
-        ls.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        loginWv.addJavascriptInterface(new Api(), "Android");
-        root.addView(loginWv, new FrameLayout.LayoutParams(1, 1));
-
-        // native login screen
-        loginBox = new LinearLayout(this);
-        loginBox.setOrientation(LinearLayout.VERTICAL);
-        loginBox.setBackgroundColor(Color.parseColor("#050818"));
-        loginBox.setPadding(pad, pad * 3, pad, pad);
-        loginBox.setGravity(Gravity.CENTER_HORIZONTAL);
-
-        TextView title = new TextView(this);
-        title.setText("Sabir Vision Mods");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(24);
-        title.setGravity(Gravity.CENTER);
-        loginBox.addView(title, lp());
-
-        TextView sub = new TextView(this);
-        sub.setText("Licence key dalo aur LOGIN dabao");
-        sub.setTextColor(Color.parseColor("#9aa4d6"));
-        sub.setTextSize(13);
-        sub.setGravity(Gravity.CENTER);
-        loginBox.addView(sub, lp());
-
-        keyInput = new EditText(this);
-        keyInput.setHint("Licence key");
-        keyInput.setSingleLine(true);
-        keyInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        keyInput.setTextColor(Color.WHITE);
-        keyInput.setHintTextColor(Color.parseColor("#9aa4d6"));
-        loginBox.addView(keyInput, lp());
-
-        Button btn = new Button(this);
-        btn.setText("LOGIN");
-        btn.setAllCaps(false);
-        btn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { doLogin(); }
-        });
-        loginBox.addView(btn, lp());
-
-        statusText = new TextView(this);
-        statusText.setTextColor(Color.parseColor("#9aa4d6"));
-        statusText.setTextSize(13);
-        statusText.setGravity(Gravity.CENTER);
-        loginBox.addView(statusText, lp());
-
-        root.addView(loginBox, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        setContentView(root);
+        setContentView(wv);
+        wv.loadUrl("file:///android_asset/web/login_ui.html");
     }
 
-    private LinearLayout.LayoutParams lp() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        p.topMargin = (int) (10 * getResources().getDisplayMetrics().density);
-        return p;
-    }
-
-    private String serial() {
-        try { return Build.ID.replace(".", "a"); } catch (Throwable t) { return "unknown"; }
-    }
-
-    private void doLogin() {
-        final String key = keyInput.getText().toString().trim();
-        if (key.isEmpty()) { statusText.setText("Pehle licence key dalo"); return; }
-        statusText.setText("Checking...");
-        String safe = key.replace("\\", "\\\\").replace("'", "\\'");
-        loginWv.evaluateJavascript("doLogin('" + safe + "','" + serial() + "')", null);
-    }
-
-    private void showApp() {
+    private void open(String page) {
         ui.post(new Runnable() {
             @Override public void run() {
-                loginBox.setVisibility(View.GONE);
-                wv.setVisibility(View.VISIBLE);
-                if (!appLoaded) {
-                    appLoaded = true;
-                    wv.loadUrl("file:///android_asset/web/pubg.html");
-                }
-            }
-        });
-    }
-
-    private void showLogin() {
-        ui.post(new Runnable() {
-            @Override public void run() {
-                appLoaded = false;
-                wv.setVisibility(View.GONE);
-                loginBox.setVisibility(View.VISIBLE);
-                statusText.setText("");
+                try { wv.loadUrl("file:///android_asset/web/" + page); } catch (Throwable ignored) { }
             }
         });
     }
@@ -204,6 +91,10 @@ public class GfxActivity extends Activity {
                 catch (Throwable ignored) { }
             }
         });
+    }
+
+    private String serial() {
+        try { return Build.ID.replace(".", "a"); } catch (Throwable t) { return "unknown"; }
     }
 
     private void startDns(final String dns, final String name) {
@@ -235,7 +126,7 @@ public class GfxActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (wv != null && wv.getVisibility() == View.VISIBLE && wv.canGoBack()) wv.goBack();
+        if (wv != null && wv.canGoBack()) wv.goBack();
         else super.onBackPressed();
     }
 
@@ -251,6 +142,16 @@ public class GfxActivity extends Activity {
 
         @JavascriptInterface
         public String getSerial() { return serial(); }
+
+        @JavascriptInterface
+        public String getClipboard() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null) return "";
+                ClipData.Item it = cm.getPrimaryClip().getItemAt(0);
+                return it == null ? "" : String.valueOf(it.coerceToText(GfxActivity.this));
+            } catch (Throwable t) { return ""; }
+        }
 
         @JavascriptInterface
         public String getRam() {
@@ -335,20 +236,21 @@ public class GfxActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void goToLogin() { showLogin(); }
+        public void goToLogin() {
+            appLoaded = false;
+            open("login_ui.html");
+        }
 
         @JavascriptInterface
         public void onLoginResult(String status, String key, String expiry, String mod) {
             if ("success".equals(status)) {
-                showApp();
-            } else {
-                final String m = (expiry == null || expiry.isEmpty()) ? "Login fail" : expiry;
                 ui.post(new Runnable() {
                     @Override public void run() {
-                        if (statusText != null) statusText.setText(m);
+                        if (!appLoaded) { appLoaded = true; open("pubg.html"); }
                     }
                 });
-                toast(m);
+            } else {
+                toast(expiry == null || expiry.isEmpty() ? "Login fail" : expiry);
             }
         }
 
