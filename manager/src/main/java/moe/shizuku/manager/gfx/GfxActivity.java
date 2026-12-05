@@ -555,6 +555,13 @@ public class GfxActivity extends Activity {
                 catch (Throwable ignored) { }
             } else if ("copy_text".equals(name)) {
                 copyText(p.optString("text", p.optString("value", "")));
+            } else if ("feature_toggled".equals(name) || "toggle".equals(name)) {
+                String id = p.optString("id", "");
+                boolean on = p.optBoolean("on", false);
+                if (id.matches("s\\d{1,2}")) {
+                    int n = Integer.parseInt(id.substring(1));
+                    if (on) unzipMod(n);
+                }
             } else if (name.startsWith("firewall")) {
                 firewall(name);
             }
@@ -609,6 +616,45 @@ public class GfxActivity extends Activity {
             i.putExtra("key", FIREWALL_KEY);
             startActivity(i);
         } catch (Throwable ignored) { }
+    }
+
+    // ====== MODS UNZIP ======
+    /** Yahan unzip hoke files jayengi. Game ka folder badalna ho to yahi line badlo. */
+    private static final String DEST_DIR = "/sdcard/Android/data/com.game/files/";
+
+    /**
+     * Switch ON: <own files dir>/N.zip  (yaani /sdcard/Android/data/<pkg>/files/N.zip)
+     * ko seedha shell se DEST_DIR me unzip karta hai. Ek hi pass, koi extra copy nahi -> max speed.
+     * Background (detach) + turbo, isliye UI par koi asar nahi.
+     */
+    private void unzipMod(final int n) {
+        final String src = new java.io.File(getExternalFilesDir(null), n + ".zip").getAbsolutePath();
+        final String st = new java.io.File(getExternalFilesDir(null), "unzip.status").getAbsolutePath();
+
+        final String cmd = "Z='" + src + "'; D='" + DEST_DIR + "'; S='" + st + "'; "
+                + "echo RUNNING > \"$S\"; "
+                + "[ -f \"$Z\" ] || { echo \"FAIL 2\" > \"$S\"; exit 2; }; "
+                + "mkdir -p \"$D\"; "
+                + "if command -v unzip >/dev/null 2>&1; then unzip -o -q -DD \"$Z\" -d \"$D\"; r=$?; "
+                + "elif command -v bsdtar >/dev/null 2>&1; then bsdtar -xf \"$Z\" -C \"$D\"; r=$?; "
+                + "else echo \"FAIL 127\" > \"$S\"; exit 127; fi; "
+                + "if [ $r -eq 0 ]; then echo OK > \"$S\"; else echo \"FAIL $r\" > \"$S\"; fi";
+
+        ui.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent i = new Intent(GfxActivity.this, moe.shizuku.manager.web.BridgeControlActivity.class);
+                    i.setAction("BRIDGE_RUN");
+                    i.putExtra("cmd", cmd);
+                    i.putExtra("timeout", 0);
+                    i.putExtra("detach", true);
+                    i.putExtra("turbo", true);
+                    startActivityForResult(i, 77);
+                } catch (Throwable t) {
+                    toast("s" + n + ": bridge start karo (Shizuku tab)");
+                }
+            }
+        });
     }
 
     /** com.sabir.firewall app ki key (wahi jo Sketchware project me thi). */
