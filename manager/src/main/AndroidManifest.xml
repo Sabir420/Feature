@@ -12,6 +12,9 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <uses-feature
         android:name="android.software.leanback"
@@ -72,10 +75,12 @@
         tools:remove="android:appComponentFactory"
         tools:targetApi="33">
 
+        <!-- Gfx tool: yahi app ka main screen hai -->
         <activity
-            android:name=".web.WebHomeActivity"
-            android:banner="@mipmap/banner"
+            android:name=".gfx.GfxActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/SabirWebTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -83,6 +88,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".gfx.CrosshairService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="crosshair overlay" />
+        </service>
+
+        <service
+            android:name=".gfx.DnsVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
+        <!-- Bridge ka apna UI (launcher nahi, andar se khul sakta hai) -->
+        <activity
+            android:name=".web.WebHomeActivity"
+            android:banner="@mipmap/banner"
+            android:exported="false"
+            android:theme="@style/SabirWebTheme" />
         <receiver
             android:name=".web.PairReceiver"
             android:exported="false" />

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"></head>
+<body>
+<script>
+const LOGIN_URL = "https://sabirmaster.site/connect";
+const TOKEN = "Vm8Lk7Uj2JmsjCPVPVjrLa7zgfx3uz9E";
+
+function prettyDate(d) {
+  if (!d) return "";
+  return String(d).replace(/-01-/,"-JAN-").replace(/-02-/,"-FEB-").replace(/-03-/,"-MAR-")
+          .replace(/-04-/,"-APR-").replace(/-05-/,"-MAY-").replace(/-06-/,"-JUN-")
+          .replace(/-07-/,"-JUL-").replace(/-08-/,"-AUG-").replace(/-09-/,"-SEP-")
+          .replace(/-10-/,"-OCT-").replace(/-11-/,"-NOV-").replace(/-12-/,"-DEC-");
+}
+
+function clearSession() {
+  localStorage.removeItem("sp_key");
+  localStorage.removeItem("sp_expiry");
+  localStorage.removeItem("sp_mod");
+}
+
+function isExpired(expiryStr) {
+  try {
+    return new Date() >= new Date(String(expiryStr).replace(" ","T"));
+  } catch(e) { return true; }
+}
+
+function checkSession() {
+  var key    = localStorage.getItem("sp_key")    || "";
+  var expiry = localStorage.getItem("sp_expiry") || "";
+  var mod    = localStorage.getItem("sp_mod")    || "";
+  if (key && expiry) {
+    if (!isExpired(expiry)) {
+      Android.showKeyInfo(key, prettyDate(expiry));
+      Android.onLoginResult("success", key, expiry, mod);
+    } else {
+      clearSession();
+      Android.onLoginResult("fail", "", "Key expired! Please renew.", "");
+    }
+  }
+}
+checkSession();
+
+function fetchWithTimeout(url, options, timeout) {
+  return Promise.race([
+    fetch(url, options),
+    new Promise(function(_, reject) {
+      setTimeout(function() { reject(new Error("timeout")); }, timeout);
+    })
+  ]);
+}
+
+async function doLogin(key, serial) {
+  key = (key || "").trim();
+  if (!key) {
+    Android.onLoginResult("fail", "", "Please enter your licence key", "");
+    return;
+  }
+  try {
+    var params = new URLSearchParams();
+    params.append("game",     "PUBG");
+    params.append("user_key", key);
+    params.append("serial",   serial);
+    params.append("token",    TOKEN);
+
+    var res = await fetchWithTimeout(LOGIN_URL, {
+      method:  "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body:    params.toString()
+    }, 10000);
+
+    var text = await res.text();
+    var json;
+    try { json = JSON.parse(text); }
+    catch(e) {
+      Android.onLoginResult("error", "", "Server error!", "");
+      return;
+    }
+
+    if (json.status === true) {
+      // Server se expiry - EXP field use karo
+      var expiry  = json.data.EXP || json.data.exdate || json.data.expired_date || "";
+      var modname = json.data.modname || "";
+
+      if (!expiry || isExpired(expiry)) {
+        clearSession();
+        Android.onLoginResult("fail", "", "Key already expired!", "");
+        return;
+      }
+
+      localStorage.setItem("sp_key",    key);
+      localStorage.setItem("sp_expiry", expiry);
+      localStorage.setItem("sp_mod",    modname);
+
+      Android.showKeyInfo(key, prettyDate(expiry));
+      Android.onLoginResult("success", key, expiry, modname);
+
+    } else {
+      clearSession();
+      // Server reason field use karta hai reson nahi
+      Android.onLoginResult("fail", "", json.reason || "Invalid licence key", "");
+    }
+  } catch(e) {
+    if (e.message === "timeout") {
+      Android.onLoginResult("error", "", "Server timeout. Try again!", "");
+    } else {
+      Android.onLoginResult("error", "", "Network error: " + e.message, "");
+    }
+  }
+}
+</script>
+</body>
+</html>

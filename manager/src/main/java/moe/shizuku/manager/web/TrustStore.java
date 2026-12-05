@@ -53,6 +53,7 @@ public final class TrustStore {
             "com.sabir.gfx.pro",
             "com.sabir.gfxtool",
             "com.sabir.gfx.in",
+            "com.sabir.in",
     };
 
     private TrustStore() { }
