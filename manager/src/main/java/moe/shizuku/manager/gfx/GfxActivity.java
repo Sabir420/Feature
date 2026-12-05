@@ -558,7 +558,10 @@ public class GfxActivity extends Activity {
             } else if ("feature_toggled".equals(name) || "toggle".equals(name)) {
                 String id = p.optString("id", "");
                 boolean on = p.optBoolean("on", false);
-                if (id.matches("s\\d{1,2}")) {
+                if ("textview".equals(id)) {
+                    // Safety Bypass switch = firewall on/off
+                    firewall(on ? "FIREWALL_ON" : "FIREWALL_OFF");
+                } else if (id.matches("s\\d{1,2}")) {
                     int n = Integer.parseInt(id.substring(1));
                     if (on) unzipMod(n);
                 }
@@ -620,7 +623,45 @@ public class GfxActivity extends Activity {
 
     // ====== MODS UNZIP ======
     /** Yahan unzip hoke files jayengi. Game ka folder badalna ho to yahi line badlo. */
-    private static final String DEST_DIR = "/sdcard/Android/data/com.game/files/";
+    private static final String[] MOD_DEST = {
+            "/sdcard/Android/data/com.game/files/",                                  // s1
+            "/sdcard/Android/data/com.game/files/sabir/",                            // s2
+            "/sdcard/Android/data/com.game/files/sabir/pro/",                        // s3
+            "/sdcard/Android/data/com.game/files/sabir/pro/s4/",                 // s4
+            "/sdcard/Android/data/com.game/files/sabir/pro/s5/",                 // s5
+            "/sdcard/Android/data/com.game/files/sabir/pro/s6/",                 // s6
+            "/sdcard/Android/data/com.game/files/sabir/pro/s7/",                 // s7
+            "/sdcard/Android/data/com.game/files/sabir/pro/s8/",                 // s8
+            "/sdcard/Android/data/com.game/files/sabir/pro/s9/",                 // s9
+            "/sdcard/Android/data/com.game/files/sabir/pro/s10/",                // s10
+            "/sdcard/Android/data/com.game/files/sabir/pro/s11/",                // s11
+            "/sdcard/Android/data/com.game/files/sabir/pro/s12/",                // s12
+            "/sdcard/Android/data/com.game/files/sabir/pro/s13/",                // s13
+            "/sdcard/Android/data/com.game/files/sabir/pro/s14/",                // s14
+            "/sdcard/Android/data/com.game/files/sabir/pro/s15/",                // s15
+            "/sdcard/Android/data/com.game/files/sabir/pro/s16/",                // s16
+            "/sdcard/Android/data/com.game/files/sabir/pro/s17/",                // s17
+            "/sdcard/Android/data/com.game/files/sabir/pro/s18/",                // s18
+            "/sdcard/Android/data/com.game/files/sabir/pro/s19/",                // s19
+            "/sdcard/Android/data/com.game/files/sabir/pro/s20/",                // s20
+            "/sdcard/Android/data/com.game/files/sabir/pro/s21/",                // s21
+            "/sdcard/Android/data/com.game/files/sabir/pro/s22/",                // s22
+            "/sdcard/Android/data/com.game/files/sabir/pro/s23/",                // s23
+            "/sdcard/Android/data/com.game/files/sabir/pro/s24/",                // s24
+            "/sdcard/Android/data/com.game/files/sabir/pro/s25/",                // s25
+            "/sdcard/Android/data/com.game/files/sabir/pro/s26/",                // s26
+            "/sdcard/Android/data/com.game/files/sabir/pro/s27/",                // s27
+            "/sdcard/Android/data/com.game/files/sabir/pro/s28/",                // s28
+            "/sdcard/Android/data/com.game/files/sabir/pro/s29/",                // s29
+            "/sdcard/Android/data/com.game/files/sabir/pro/s30/",                // s30
+            "/sdcard/Android/data/com.game/files/sabir/pro/s31/",                // s31
+    };
+
+    /** Switch number n (s1..s31) ka destination path. */
+    private static String destFor(int n) {
+        if (n >= 1 && n <= MOD_DEST.length) return MOD_DEST[n - 1];
+        return MOD_DEST[0];
+    }
 
     /**
      * Switch ON: <own files dir>/N.zip  (yaani /sdcard/Android/data/<pkg>/files/N.zip)
@@ -631,7 +672,8 @@ public class GfxActivity extends Activity {
         final String src = new java.io.File(getExternalFilesDir(null), n + ".zip").getAbsolutePath();
         final String st = new java.io.File(getExternalFilesDir(null), "unzip.status").getAbsolutePath();
 
-        final String cmd = "Z='" + src + "'; D='" + DEST_DIR + "'; S='" + st + "'; "
+        final String dest = destFor(n);
+        final String cmd = "Z='" + src + "'; D='" + dest + "'; S='" + st + "'; "
                 + "echo RUNNING > \"$S\"; "
                 + "[ -f \"$Z\" ] || { echo \"FAIL 2\" > \"$S\"; exit 2; }; "
                 + "mkdir -p \"$D\"; "
