@@ -739,8 +739,8 @@ function toast(t){var e=$("toast");e.textContent=t;e.classList.add("show");clear
 document.addEventListener("click",function(e){
   var el=e.target.closest("[data-nav],[data-toggle],[data-f],[data-ev],[data-fc],[data-apply],[data-all],[data-del],[data-cd],[data-th],[data-open],[data-close],[data-copy]");if(!el)return;
   if(el.dataset.nav){nav(el.dataset.nav);send("nav",{tab:el.dataset.nav});return}
-  if(el.dataset.toggle){var k=el.dataset.toggle;T[k]=!T[k];drawToggles();send("toggle",{id:k,on:T[k]});return}
-  if(el.dataset.f){var id=el.dataset.f;S[id]=!S[id];var f=F.filter(function(x){return x[0]===id})[0];send("feature_toggled",{id:id,name:f[2],on:S[id]});drawMods();return}
+  if(el.dataset.toggle){var k=el.dataset.toggle;T[k]=!T[k];drawToggles();send("toggle",{id:k,on:T[k]});toast((k==="textview"?"TextView bypass":k)+" "+(T[k]?"ON":"OFF"));return}
+  if(el.dataset.f){var id=el.dataset.f;S[id]=!S[id];var f=F.filter(function(x){return x[0]===id})[0];send("feature_toggled",{id:id,name:f[2],on:S[id]});drawMods();toast((f?f[2]:id)+" "+(S[id]?"ON":"OFF"));return}
   if(el.dataset.copy){copyText(el.dataset.copy);return}
   if(el.dataset.open){$("settings").classList.add("show");$("settings").scrollTop=0;send("settings_opened",{});return}
   if(el.dataset.close){$("settings").classList.remove("show");return}
@@ -750,7 +750,12 @@ document.addEventListener("click",function(e){
   if(el.dataset.fc){hf=+el.dataset.fc;drawMods();$("homeFeat").scrollTop=0;return}
   if(el.dataset.all){for(var a in S)S[a]=true;send("all_on",S);drawMods();toast("All 31 features on");return}
   if(el.dataset.apply){var n=0;for(var q in S)if(S[q])n++;send("apply",{enabled:n,states:S});toast(n+" features applied");return}
-  if(el.dataset.ev){send(el.dataset.ev,{});if(el.dataset.ev==="clean_ram")toast("Cleaning RAM…")}
+  if(el.dataset.ev){send(el.dataset.ev,{});
+    var ev=el.dataset.ev;
+    if(ev==="clean_ram")toast("Cleaning RAM…");
+    else if(ev==="safe"||ev==="fast")toast(ev.charAt(0).toUpperCase()+ev.slice(1)+" mode "+(T[ev]?"ON":"OFF"));
+    else if(ev==="apply")toast("Apply");
+  }
 });
 
 window.setSubscription=function(o){for(var k in o)sub[k]=o[k];tick()};
